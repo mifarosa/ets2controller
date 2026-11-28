@@ -34,9 +34,11 @@ def local_ips() -> list[str]:
 
 
 class Bridge:
-    def __init__(self, mapper: Mapper, pin: str | None) -> None:
+    def __init__(self, mapper: Mapper, pin: str | None, debug: bool = False) -> None:
         self.mapper = mapper
         self.pin = pin
+        self.debug = debug
+        self._last_log = 0.0
         self.clients: set[Any] = set()
         self.last_axes = 0.0
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -66,12 +68,22 @@ class Bridge:
                 if msg.get("t") == "axes":
                     self.last_axes = time.monotonic()
                 self.mapper.handle(msg)
+                if self.debug:
+                    self._debug_log(msg)
         except websockets.ConnectionClosed:
             pass
         finally:
             self.clients.discard(ws)
             self.mapper.neutral()
             log.info("phone disconnected")
+
+    def _debug_log(self, msg: dict[str, Any]) -> None:
+        now = time.monotonic()
+        if msg.get("t") == "btn":
+            log.info("BUTTON %s %s", msg.get("id"), "DOWN" if msg.get("down") else "up")
+        elif msg.get("t") == "axes" and now - self._last_log > 0.5:
+            self._last_log = now  # axes arrive at 60 Hz, so print twice a second
+            log.info("AXES steer=%.2f gas=%.2f brake=%.2f", msg.get("steer", 0), msg.get("gas", 0), msg.get("brake", 0))
 
     async def watchdog(self) -> None:
         while True:
@@ -94,6 +106,7 @@ async def main() -> None:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--pin", default=None, help="require this PIN from the phone")
+    parser.add_argument("--debug", action="store_true", help="print what the phone sends")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -101,7 +114,7 @@ async def main() -> None:
 
     pad = vg.VX360Gamepad()
     buttons = {k: getattr(vg.XUSB_BUTTON, v) for k, v in DEFAULT_BUTTON_NAMES.items()}
-    bridge = Bridge(Mapper(pad, buttons), args.pin)
+    bridge = Bridge(Mapper(pad, buttons), args.pin, args.debug)
     bridge.loop = asyncio.get_running_loop()
 
     def notification(client, target, large_motor, small_motor, led_number, user_data):
