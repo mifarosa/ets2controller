@@ -57,6 +57,11 @@ PEDAL_ON = 0.10   # pedal value that presses the key
 PEDAL_OFF = 0.05  # pedal value that releases it (hysteresis)
 
 
+class WheelLike(Protocol):
+    def set_steer(self, value: float) -> None: ...
+    def reset(self) -> None: ...
+
+
 class KeyboardLike(Protocol):
     def press(self, key: str) -> None: ...
     def release(self, key: str) -> None: ...
@@ -79,7 +84,9 @@ class Mapper:
         buttons: dict[str, Any],
         keyboard: KeyboardLike | None = None,
         keys: dict[str, str] | None = None,
+        wheel: WheelLike | None = None,
     ) -> None:
+        self.wheel = wheel
         self.pad = pad
         self.buttons = buttons
         self.keyboard = keyboard
@@ -99,7 +106,12 @@ class Mapper:
     def handle(self, msg: dict[str, Any]) -> None:
         kind = msg.get("t")
         if kind == "axes":
-            self.pad.left_joystick_float(_clamp(msg.get("steer"), -1.0, 1.0), 0.0)
+            steer = _clamp(msg.get("steer"), -1.0, 1.0)
+            if self.wheel is not None:
+                self.wheel.set_steer(steer)  # absolute joystick axis (vJoy)
+                self.pad.left_joystick_float(0.0, 0.0)
+            else:
+                self.pad.left_joystick_float(steer, 0.0)
             gas = _clamp(msg.get("gas"), 0.0, 1.0)
             brake = _clamp(msg.get("brake"), 0.0, 1.0)
             for control, value in (("gas", gas), ("brake", brake)):
@@ -133,3 +145,5 @@ class Mapper:
             self._set_key(control, False)
         self.pad.reset()
         self.pad.update()
+        if self.wheel is not None:
+            self.wheel.reset()

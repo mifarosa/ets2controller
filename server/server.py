@@ -109,6 +109,10 @@ async def main() -> None:
     parser.add_argument("--pin", default=None, help="require this PIN from the phone")
     parser.add_argument("--no-keys", action="store_true",
                         help="gamepad only: do not send pedals/buttons as keyboard keys")
+    parser.add_argument("--steering", choices=["auto", "vjoy", "gamepad"], default="auto",
+                        help="vjoy = absolute wheel axis (needs vJoy driver); auto uses vJoy if present")
+    parser.add_argument("--vjoy-device", type=int, default=1)
+    parser.add_argument("--vjoy-dll", default=None)
     parser.add_argument("--debug", action="store_true", help="print what the phone sends")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -118,7 +122,20 @@ async def main() -> None:
     pad = vg.VX360Gamepad()
     buttons = {k: getattr(vg.XUSB_BUTTON, v) for k, v in DEFAULT_BUTTON_NAMES.items()}
     keyboard = None if args.no_keys else Keyboard()
-    mapper = Mapper(pad, buttons, keyboard, DEFAULT_KEYS)
+    wheel = None
+    if args.steering != "gamepad":
+        try:
+            from vjoy import VJoyError, VJoyWheel
+
+            wheel = VJoyWheel(args.vjoy_device, args.vjoy_dll)
+            log.info("steering: vJoy device %d, X axis (absolute)", args.vjoy_device)
+        except Exception as e:  # VJoyError, ImportError, OSError
+            if args.steering == "vjoy":
+                raise SystemExit(f"vJoy unavailable: {e}")
+            log.warning("vJoy unavailable (%s); falling back to gamepad steering", e)
+    if wheel is None:
+        log.info("steering: virtual gamepad left stick")
+    mapper = Mapper(pad, buttons, keyboard, DEFAULT_KEYS, wheel)
     bridge = Bridge(mapper, args.pin, args.debug)
     bridge.loop = asyncio.get_running_loop()
 

@@ -122,3 +122,29 @@ class KeyboardTest(unittest.TestCase):
         self.m.handle({"t": "btn", "id": "horn", "down": True})
         self.m.neutral()
         self.assertEqual(self.kb.down, set())
+
+
+class FakeWheel:
+    def __init__(self):
+        self.value = None
+        self.resets = 0
+
+    def set_steer(self, value):
+        self.value = value
+
+    def reset(self):
+        self.value = 0.0
+        self.resets += 1
+
+
+class WheelTest(unittest.TestCase):
+    def test_steer_goes_to_wheel_not_stick(self):
+        pad, wheel = FakePad(), FakeWheel()
+        m = Mapper(pad, {}, wheel=wheel)
+        m.handle({"t": "axes", "steer": -0.6, "gas": 0, "brake": 0})
+        self.assertEqual(wheel.value, -0.6)
+        self.assertEqual(pad.stick, (0.0, 0.0))
+        m.handle({"t": "axes", "steer": 9, "gas": 0, "brake": 0})
+        self.assertEqual(wheel.value, 1.0)  # clamped
+        m.neutral()
+        self.assertEqual(wheel.value, 0.0)

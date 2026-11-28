@@ -45,6 +45,21 @@ On first launch enter the PC address and the PIN, hold the phone in landscape li
 and tap **Connect**. Tap **Center** any time to recalibrate the straight-ahead position.
 If steering goes the wrong way, flip **Invert** on the connect screen.
 
+## 2b. Steering as a real wheel axis (vJoy, recommended)
+
+A gamepad stick makes ETS2 smooth and rate-limit steering, so the in-game wheel does not
+follow your tilt 1:1. With **vJoy** the phone becomes a joystick X axis that ETS2 applies as an
+absolute wheel position.
+
+1. Install the vJoy driver (e.g. the signed 2.1.9.x build from https://github.com/jshafer817/vJoy/releases) and reboot.
+2. Open **Configure vJoy**, device 1: make sure the **X axis** is enabled, then Apply.
+3. Start the server. With `--steering auto` (default) it uses vJoy when present and prints
+   `steering: vJoy device 1, X axis (absolute)`. Use `--steering vjoy` to fail loudly instead of
+   falling back, or `--steering gamepad` for the old stick behaviour.
+4. In ETS2: Options > Controls > **Steering**, click the row and turn the phone: it binds to the
+   vJoy X axis. Remove/unbind the left-stick steering if it is still assigned. Set steering
+   sensitivity to the maximum and non-linearity to the minimum.
+
 ## 3. ETS2 setup
 
 By default the bridge sends **gas (W), brake (S), horn (H), engine (E), park brake (Space),
