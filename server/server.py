@@ -11,7 +11,8 @@ from typing import Any
 
 import websockets
 
-from mapper import DEFAULT_BUTTON_NAMES, Mapper
+from keyboard import Keyboard
+from mapper import DEFAULT_BUTTON_NAMES, DEFAULT_KEYS, Mapper
 
 log = logging.getLogger("ets2wheel")
 WATCHDOG_TIMEOUT = 0.5  # seconds without axes before the pad is centered
@@ -106,6 +107,8 @@ async def main() -> None:
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--pin", default=None, help="require this PIN from the phone")
+    parser.add_argument("--no-keys", action="store_true",
+                        help="gamepad only: do not send pedals/buttons as keyboard keys")
     parser.add_argument("--debug", action="store_true", help="print what the phone sends")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -114,7 +117,9 @@ async def main() -> None:
 
     pad = vg.VX360Gamepad()
     buttons = {k: getattr(vg.XUSB_BUTTON, v) for k, v in DEFAULT_BUTTON_NAMES.items()}
-    bridge = Bridge(Mapper(pad, buttons), args.pin, args.debug)
+    keyboard = None if args.no_keys else Keyboard()
+    mapper = Mapper(pad, buttons, keyboard, DEFAULT_KEYS)
+    bridge = Bridge(mapper, args.pin, args.debug)
     bridge.loop = asyncio.get_running_loop()
 
     def notification(client, target, large_motor, small_motor, led_number, user_data):

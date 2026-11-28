@@ -47,6 +47,14 @@ If steering goes the wrong way, flip **Invert** on the connect screen.
 
 ## 3. ETS2 setup
 
+By default the bridge sends **gas (W), brake (S), horn (H), engine (E), park brake (Space),
+lights (L), high beam (K), wipers (P), blinkers ([ and ]) and hazard (F)** as ETS2's default
+keyboard keys, so those need no in-game binding (keep the ETS2 window focused). Steering and
+gear +/- still go through the virtual gamepad. Start the server with `--no-keys` for gamepad only.
+Pedals are on/off in key mode. If a key does nothing, check/rebind it in Options > Controls.
+
+### Gamepad mapping (steering, gear, and with --no-keys everything)
+
 In-game: *Options → Controls →* choose **Gamepad** and bind. Default mapping sent by the bridge:
 
 | Phone | Virtual Xbox pad |

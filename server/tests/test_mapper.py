@@ -78,3 +78,47 @@ class MapperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeKeyboard:
+    def __init__(self):
+        self.down = set()
+        self.log = []
+
+    def press(self, key):
+        self.down.add(key)
+        self.log.append(("down", key))
+
+    def release(self, key):
+        self.down.discard(key)
+        self.log.append(("up", key))
+
+
+class KeyboardTest(unittest.TestCase):
+    def setUp(self):
+        self.pad, self.kb = FakePad(), FakeKeyboard()
+        self.m = Mapper(self.pad, {"gearUp": "RB", "horn": "X"}, self.kb,
+                        {"gas": "w", "brake": "s", "horn": "h"})
+
+    def test_gas_and_brake_become_keys_with_hysteresis(self):
+        self.m.handle({"t": "axes", "steer": 0, "gas": 0.5, "brake": 0})
+        self.assertEqual(self.kb.down, {"w"})
+        self.assertEqual(self.pad.rt, 0.0)  # trigger not used when key mapped
+        self.m.handle({"t": "axes", "steer": 0, "gas": 0.07, "brake": 0})
+        self.assertEqual(self.kb.down, {"w"})  # still held (above release level)
+        self.m.handle({"t": "axes", "steer": 0, "gas": 0.0, "brake": 0.9})
+        self.assertEqual(self.kb.down, {"s"})
+        self.assertEqual(self.kb.log.count(("down", "w")), 1)  # no key repeat spam
+
+    def test_button_uses_key_not_gamepad(self):
+        self.m.handle({"t": "btn", "id": "horn", "down": True})
+        self.assertEqual(self.kb.down, {"h"})
+        self.assertEqual(self.pad.pressed, set())
+        self.m.handle({"t": "btn", "id": "gearUp", "down": True})  # no key -> gamepad
+        self.assertEqual(self.pad.pressed, {"RB"})
+
+    def test_neutral_releases_keys(self):
+        self.m.handle({"t": "axes", "steer": 0, "gas": 1, "brake": 0})
+        self.m.handle({"t": "btn", "id": "horn", "down": True})
+        self.m.neutral()
+        self.assertEqual(self.kb.down, set())

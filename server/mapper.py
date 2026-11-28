@@ -36,6 +36,32 @@ DEFAULT_BUTTON_NAMES: dict[str, str] = {
 }
 
 
+# Phone control id -> ETS2 default keyboard key. 'gas' and 'brake' are the
+# pedals (digital here). Anything listed is sent as a keyboard key INSTEAD of
+# a gamepad button, so no in-game binding is needed.
+DEFAULT_KEYS: dict[str, str] = {
+    "gas": "w",
+    "brake": "s",
+    "horn": "h",
+    "engine": "e",
+    "parkBrake": "space",
+    "lights": "l",
+    "highBeam": "k",
+    "wipers": "p",
+    "blinkerLeft": "[",
+    "blinkerRight": "]",
+    "hazard": "f",
+}
+
+PEDAL_ON = 0.10   # pedal value that presses the key
+PEDAL_OFF = 0.05  # pedal value that releases it (hysteresis)
+
+
+class KeyboardLike(Protocol):
+    def press(self, key: str) -> None: ...
+    def release(self, key: str) -> None: ...
+
+
 def _clamp(value: Any, lo: float, hi: float) -> float:
     try:
         v = float(value)
@@ -47,20 +73,48 @@ def _clamp(value: Any, lo: float, hi: float) -> float:
 
 
 class Mapper:
-    def __init__(self, pad: Pad, buttons: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        pad: Pad,
+        buttons: dict[str, Any],
+        keyboard: KeyboardLike | None = None,
+        keys: dict[str, str] | None = None,
+    ) -> None:
         self.pad = pad
         self.buttons = buttons
+        self.keyboard = keyboard
+        self.keys = keys if keyboard is not None and keys else {}
         self._held: set[str] = set()
+        self._keys_down: set[str] = set()
+
+    def _set_key(self, control: str, down: bool) -> None:
+        key = self.keys[control]
+        if down and control not in self._keys_down:
+            self._keys_down.add(control)
+            self.keyboard.press(key)
+        elif not down and control in self._keys_down:
+            self._keys_down.discard(control)
+            self.keyboard.release(key)
 
     def handle(self, msg: dict[str, Any]) -> None:
         kind = msg.get("t")
         if kind == "axes":
             self.pad.left_joystick_float(_clamp(msg.get("steer"), -1.0, 1.0), 0.0)
-            self.pad.right_trigger_float(_clamp(msg.get("gas"), 0.0, 1.0))
-            self.pad.left_trigger_float(_clamp(msg.get("brake"), 0.0, 1.0))
+            gas = _clamp(msg.get("gas"), 0.0, 1.0)
+            brake = _clamp(msg.get("brake"), 0.0, 1.0)
+            for control, value in (("gas", gas), ("brake", brake)):
+                if control in self.keys:
+                    held = control in self._keys_down
+                    self._set_key(control, value > (PEDAL_OFF if held else PEDAL_ON))
+            # Pedals handled by keys must not also drive the triggers.
+            self.pad.right_trigger_float(0.0 if "gas" in self.keys else gas)
+            self.pad.left_trigger_float(0.0 if "brake" in self.keys else brake)
             self.pad.update()
         elif kind == "btn":
             button_id = msg.get("id")
+            if isinstance(button_id, str) and button_id in self.keys:
+                self._set_key(button_id, bool(msg.get("down")))
+                return
             button = self.buttons.get(button_id) if isinstance(button_id, str) else None
             if button is None:
                 return
@@ -75,5 +129,7 @@ class Mapper:
     def neutral(self) -> None:
         """Release everything (disconnect / watchdog timeout)."""
         self._held.clear()
+        for control in list(self._keys_down):
+            self._set_key(control, False)
         self.pad.reset()
         self.pad.update()
