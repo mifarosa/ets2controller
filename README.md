@@ -1,0 +1,78 @@
+# ETS2 Controller
+
+Turn your iPhone into a steering wheel for **Euro Truck Simulator 2** (or any PC game that reads a gamepad).
+
+```
+iPhone (Expo app)  --Wi-Fi / WebSocket-->  PC (server/server.py)  -->  virtual Xbox 360 pad (ViGEm)  -->  ETS2
+        tilt = steering, pedals, buttons                                       <-- rumble -> haptics --
+```
+
+- **Steering:** tilt the phone like a wheel (accelerometer, 60 Hz).
+- **Pedals:** two analog pedals; the higher your finger, the more you press.
+- **Buttons:** blinkers, hazard, horn, lights, high beam, wipers, engine, park brake, gear +/-.
+- **Multi-touch:** gas + gear shifting + steering at the same time.
+- **Haptics:** game rumble is forwarded to the phone.
+
+## 1. PC side (Windows)
+
+1. Install the **ViGEmBus** driver: https://github.com/nefarius/ViGEmBus/releases
+2. Install Python 3.10+ and run:
+
+```bash
+cd server
+pip install -r requirements.txt
+python server.py --pin 1234
+```
+
+It prints the address(es) to type on the phone. `--pin` is optional but recommended
+(anyone on your Wi-Fi could otherwise drive your virtual gamepad). Allow Python through
+the Windows firewall for private networks (port 8765).
+
+## 2. iPhone app
+
+```bash
+cd app
+npm install
+npx eas-cli@latest login
+npx eas-cli@latest build --profile development --platform ios   # or --profile preview
+```
+
+Installing on a physical iPhone needs an Apple Developer account for EAS to sign the build
+(`eas device:create` registers your phone for internal distribution).
+For a dev build, then run `npx expo start --dev-client` and open the app.
+
+On first launch enter the PC address and the PIN, hold the phone in landscape like a wheel
+and tap **Connect**. Tap **Center** any time to recalibrate the straight-ahead position.
+If steering goes the wrong way, flip **Invert** on the connect screen.
+
+## 3. ETS2 setup
+
+In-game: *Options → Controls →* choose **Gamepad** and bind. Default mapping sent by the bridge:
+
+| Phone | Virtual Xbox pad |
+|---|---|
+| Steering | Left stick X |
+| Gas / Brake | Right trigger / Left trigger |
+| Gear + / − | RB / LB |
+| Left / Right blinker | D-pad left / right |
+| Lights / Hazard | D-pad up / down |
+| High beam / Horn | Y / X |
+| Wipers / Park brake | B / A |
+| Engine | Start |
+
+Bind these in ETS2's controls menu to whatever actions you like; change the layout in
+`server/mapper.py` (`DEFAULT_BUTTON_NAMES`) and `app/src/layout.ts`.
+Tip: set ETS2 steering sensitivity/non-linearity to taste, and the range (±90° default) on the app.
+
+## Tests
+
+```bash
+cd server && python -m unittest discover -s tests
+cd app && npm test && npm run typecheck
+```
+
+## Protocol
+
+Phone → PC: `{"t":"hello","pin":"…"}`, `{"t":"axes","steer":-1..1,"gas":0..1,"brake":0..1}`, `{"t":"btn","id":"horn","down":true}`
+PC → phone: `{"t":"ready"}`, `{"t":"rumble","large":0-255,"small":0-255}`, `{"t":"error","msg":"…"}`
+If the phone stops sending for 0.5 s the pad is centered and all buttons are released.

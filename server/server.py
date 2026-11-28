@@ -1,0 +1,123 @@
+"""ETS2 phone-wheel bridge: WebSocket in, virtual Xbox 360 pad out (Windows)."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import socket
+import time
+from typing import Any
+
+import websockets
+
+from mapper import DEFAULT_BUTTON_NAMES, Mapper
+
+log = logging.getLogger("ets2wheel")
+WATCHDOG_TIMEOUT = 0.5  # seconds without axes before the pad is centered
+
+
+def local_ips() -> list[str]:
+    ips: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    try:  # the address used for the default route
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            ips.add(s.getsockname()[0])
+    except OSError:
+        pass
+    return sorted(ip for ip in ips if not ip.startswith("127."))
+
+
+class Bridge:
+    def __init__(self, mapper: Mapper, pin: str | None) -> None:
+        self.mapper = mapper
+        self.pin = pin
+        self.clients: set[Any] = set()
+        self.last_axes = 0.0
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    async def handler(self, ws: Any) -> None:
+        authed = self.pin is None
+        try:
+            async for raw in ws:
+                try:
+                    msg = json.loads(raw)
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                if not authed:
+                    if msg.get("t") == "hello" and msg.get("pin") == self.pin:
+                        authed = True
+                    else:
+                        await ws.send(json.dumps({"t": "error", "msg": "bad pin"}))
+                        await ws.close(code=4001, reason="bad pin")
+                        return
+                if msg.get("t") == "hello":
+                    self.clients.add(ws)
+                    log.info("phone connected: %s", ws.remote_address)
+                    await ws.send(json.dumps({"t": "ready"}))
+                    continue
+                if msg.get("t") == "axes":
+                    self.last_axes = time.monotonic()
+                self.mapper.handle(msg)
+        except websockets.ConnectionClosed:
+            pass
+        finally:
+            self.clients.discard(ws)
+            self.mapper.neutral()
+            log.info("phone disconnected")
+
+    async def watchdog(self) -> None:
+        while True:
+            await asyncio.sleep(WATCHDOG_TIMEOUT / 2)
+            if self.clients and time.monotonic() - self.last_axes > WATCHDOG_TIMEOUT:
+                self.mapper.neutral()
+                self.last_axes = time.monotonic()
+
+    def on_rumble(self, large: int, small: int) -> None:
+        """Called from vgamepad's notification thread."""
+        if self.loop is None or not self.clients:
+            return
+        payload = json.dumps({"t": "rumble", "large": large, "small": small})
+        for ws in list(self.clients):
+            asyncio.run_coroutine_threadsafe(ws.send(payload), self.loop)
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--pin", default=None, help="require this PIN from the phone")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+
+    import vgamepad as vg  # Windows only; needs the ViGEmBus driver installed
+
+    pad = vg.VX360Gamepad()
+    buttons = {k: getattr(vg.XUSB_BUTTON, v) for k, v in DEFAULT_BUTTON_NAMES.items()}
+    bridge = Bridge(Mapper(pad, buttons), args.pin)
+    bridge.loop = asyncio.get_running_loop()
+
+    def notification(client, target, large_motor, small_motor, led_number, user_data):
+        bridge.on_rumble(large_motor, small_motor)
+
+    pad.register_notification(callback_function=notification)
+
+    async with websockets.serve(bridge.handler, args.host, args.port):
+        log.info("virtual Xbox 360 pad created")
+        for ip in local_ips():
+            log.info("enter this address on the phone:  %s:%d", ip, args.port)
+        await bridge.watchdog()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
