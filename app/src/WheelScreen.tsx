@@ -3,6 +3,7 @@ import { Accelerometer } from 'expo-sensors';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GestureResponderEvent, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Connection, Status } from './connection';
 import { layoutZones, MODES, PAGE_COUNT, type Rect, type Zone } from './layout';
@@ -17,6 +18,7 @@ import {
   type SteerMode,
   type TouchWheelState,
 } from './steering';
+import { useTheme, type Theme } from './theme';
 import { TouchRouter, type TouchPoint } from './touchRouter';
 
 interface Props {
@@ -33,9 +35,12 @@ const SEND_HZ = 60;
 export function WheelScreen({ settings, connection, status, rumbleRef, onModeChange, onExit }: Props) {
   useKeepAwake();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const theme = useTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const [mode, setMode] = useState<SteerMode>(settings.steerMode);
   const [page, setPage] = useState(0);
-  const layout = useMemo(() => layoutZones(width, height, { mode, page }), [width, height, mode, page]);
+  const layout = useMemo(() => layoutZones(width, height, { mode, page, insets }), [width, height, mode, page, insets]);
   const router = useRef(new TouchRouter(layout.zones));
   useEffect(() => router.current.setZones(layout.zones), [layout]);
 
@@ -192,7 +197,7 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
 
   const statusText =
     status === 'connected' ? '● Connected' : status === 'connecting' ? '● Connecting…' : '● Offline';
-  const statusColor = status === 'connected' ? '#3fb950' : status === 'connecting' ? '#d29922' : '#f85149';
+  const statusColor = status === 'connected' ? theme.good : status === 'connecting' ? theme.warn : theme.bad;
 
   return (
     <View
@@ -207,9 +212,9 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
           {statusText}  {Math.round(ui.angle)}°
         </Text>
         {mode === 'touch' && wheelZone && <View style={[rectStyle(wheelZone.rect), styles.touchArea]} />}
-        <WheelVisual rect={layout.wheel} angle={ui.angle} />
+        <WheelVisual rect={layout.wheel} angle={ui.angle} styles={styles} />
         {layout.zones.map((z) => (
-          <ZoneView key={z.id} zone={z} ui={ui} page={page} />
+          <ZoneView key={z.id} zone={z} ui={ui} page={page} styles={styles} theme={theme} />
         ))}
       </View>
     </View>
@@ -220,7 +225,7 @@ function rectStyle(r: Rect) {
   return { position: 'absolute' as const, left: r.x, top: r.y, width: r.w, height: r.h };
 }
 
-function WheelVisual({ rect, angle }: { rect: Rect; angle: number }) {
+function WheelVisual({ rect, angle, styles }: { rect: Rect; angle: number; styles: Styles }) {
   const border = Math.max(5, rect.w * 0.05);
   return (
     <View
@@ -240,18 +245,27 @@ function ZoneView({
   zone,
   ui,
   page,
+  styles,
+  theme,
 }: {
   zone: Zone;
   ui: { gas: number; brake: number; down: Set<string>; hold: Set<string> };
   page: number;
+  styles: Styles;
+  theme: Theme;
 }) {
   const r = zone.rect;
   if (zone.kind === 'wheel') return null;
   if (zone.kind === 'pedal') {
     const v = zone.id === 'gas' ? ui.gas : ui.brake;
-    const color = zone.id === 'gas' ? '#3fb950' : '#f85149';
+    const color = zone.id === 'gas' ? theme.good : theme.bad;
     return (
-      <View style={[rectStyle(r), styles.pedal]}>
+      <View
+        style={[rectStyle(r), styles.pedal]}
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={zone.id === 'gas' ? 'Gas pedal' : 'Brake pedal'}
+        accessibilityValue={{ text: `${Math.round(v * 100)} percent` }}>
         <View
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${v * 100}%`, backgroundColor: color, opacity: 0.85 }}
         />
@@ -264,24 +278,34 @@ function ZoneView({
     (zone.kind === 'hold' && ui.hold.has(zone.id)) ||
     zone.id === `page${page}`;
   return (
-    <View style={[rectStyle(r), styles.button, zone.kind === 'hold' && styles.holdButton, active && styles.buttonActive]}>
+    <View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={zone.kind === 'hold' ? (zone.id === 'steerLeft' ? 'Steer left' : 'Steer right') : zone.label}
+      accessibilityState={{ selected: active }}
+      style={[rectStyle(r), styles.button, zone.kind === 'hold' && styles.holdButton, active && styles.buttonActive]}>
       <Text style={[styles.buttonText, zone.kind === 'hold' && { fontSize: 36 }]}>{zone.label}</Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0b0d10' },
-  status: { fontSize: 14, fontWeight: '600', textAlignVertical: 'center', lineHeight: 34 },
-  touchArea: { borderRadius: 24, backgroundColor: '#12161c' },
-  wheel: { borderColor: '#6b7280', alignItems: 'center', justifyContent: 'center' },
-  wheelMark: { position: 'absolute', width: 10, height: 18, backgroundColor: '#f0883e', borderRadius: 3 },
-  spokeH: { position: 'absolute', width: '80%', height: 6, backgroundColor: '#6b7280' },
-  spokeV: { position: 'absolute', height: '40%', width: 6, backgroundColor: '#6b7280', bottom: 0 },
-  pedal: { backgroundColor: '#1a1f27', borderRadius: 16, overflow: 'hidden', justifyContent: 'flex-end', alignItems: 'center' },
-  pedalLabel: { color: '#fff', fontWeight: '700', letterSpacing: 2, marginBottom: 14 },
-  button: { backgroundColor: '#1a1f27', borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  holdButton: { backgroundColor: '#161b22', borderRadius: 24 },
-  buttonActive: { backgroundColor: '#2f81f7' },
-  buttonText: { color: '#e6edf3', fontSize: 13, fontWeight: '600', textAlign: 'center' },
-});
+type Styles = ReturnType<typeof makeStyles>;
+
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: t.bg },
+    status: { fontSize: 14, fontWeight: '600', textAlignVertical: 'center', lineHeight: 44 },
+    touchArea: { borderRadius: 24, backgroundColor: t.surfaceAlt, borderWidth: 1, borderColor: t.border },
+    wheel: { borderColor: t.wheel, alignItems: 'center', justifyContent: 'center' },
+    wheelMark: { position: 'absolute', width: 10, height: 18, backgroundColor: t.mark, borderRadius: 3 },
+    spokeH: { position: 'absolute', width: '80%', height: 6, backgroundColor: t.wheel },
+    spokeV: { position: 'absolute', height: '40%', width: 6, backgroundColor: t.wheel, bottom: 0 },
+    pedal: { backgroundColor: t.surface, borderRadius: 16, overflow: 'hidden', justifyContent: 'flex-end', alignItems: 'center', borderWidth: 1, borderColor: t.border },
+    pedalLabel: { color: t.text, fontWeight: '700', letterSpacing: 2, marginBottom: 14 },
+    button: { backgroundColor: t.surface, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border },
+    holdButton: { backgroundColor: t.surfaceAlt, borderRadius: 24 },
+    // Pressed: filled with the accent color and slightly shrunk, so a press is
+    // visible even under a thumb.
+    buttonActive: { backgroundColor: t.accent, borderColor: t.accent, transform: [{ scale: 0.95 }] },
+    buttonText: { color: t.text, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  });

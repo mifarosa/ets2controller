@@ -62,31 +62,45 @@ export const PAGES: (Cell | null)[][] = [
 ];
 export const PAGE_COUNT = PAGES.length;
 
+export interface Insets {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface LayoutOptions {
   mode: SteerMode;
   page: number;
-  sideInset?: number;
+  /** Safe-area insets (notch / Dynamic Island / home indicator). */
+  insets?: Insets;
 }
 
+/** Apple HIG minimum touch target. */
+export const MIN_TARGET = 44;
+
 export function layoutZones(width: number, height: number, opts: LayoutOptions): Layout {
-  const { mode, page, sideInset = 32 } = opts;
-  const gap = 12;
-  const top = height * 0.06;
-  const bottom = height * 0.94;
-  const barH = Math.max(34, height * 0.1);
+  const { mode, page, insets = { top: 0, bottom: 0, left: 0, right: 0 } } = opts;
+  const gap = 10;
+  const margin = 12;
+  const sideL = insets.left + margin;
+  const sideR = insets.right + margin;
+  const top = insets.top + margin;
+  const bottom = height - insets.bottom - margin;
+  const barH = MIN_TARGET;
   const zones: Zone[] = [];
 
   // Top bar: status text on the left, page tabs / mode / exit on the right.
-  let x = width - sideInset;
+  let x = width - sideR;
   const bar = (id: string, label: string, w: number) => {
     x -= w;
     zones.push({ id, kind: 'ui', label, rect: { x, y: top, w, h: barH } });
     x -= 6;
   };
-  bar('exit', 'Exit', 60);
-  bar('mode', MODE_LABEL[mode], 70);
-  for (let i = PAGE_COUNT - 1; i >= 0; i--) bar(`page${i}`, String(i + 1), 36);
-  const status: Rect = { x: sideInset, y: top, w: Math.max(60, x - sideInset), h: barH };
+  bar('exit', 'Exit', 64);
+  bar('mode', MODE_LABEL[mode], 76);
+  for (let i = PAGE_COUNT - 1; i >= 0; i--) bar(`page${i}`, String(i + 1), MIN_TARGET);
+  const status: Rect = { x: sideL, y: top, w: Math.max(60, x - sideL), h: barH };
 
   const yc = top + barH + gap;
   const contentH = bottom - yc;
@@ -96,14 +110,14 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
 
   if (mode === 'tilt') {
     // [brake][ wheel picture + button grid ][gas]
-    const pedalW = Math.max(90, width * 0.16);
-    const brake: Rect = { x: sideInset, y: yc, w: pedalW, h: contentH };
-    const gas: Rect = { x: width - sideInset - pedalW, y: yc, w: pedalW, h: contentH };
+    const pedalW = Math.max(90, width * 0.15);
+    const brake: Rect = { x: sideL, y: yc, w: pedalW, h: contentH };
+    const gas: Rect = { x: width - sideR - pedalW, y: yc, w: pedalW, h: contentH };
     zones.push({ id: 'brake', kind: 'pedal', label: 'BRAKE', rect: brake });
     zones.push({ id: 'gas', kind: 'pedal', label: 'GAS', rect: gas });
     const midX = brake.x + pedalW + gap;
     const midW = gas.x - gap - midX;
-    const gridH = contentH * 0.64;
+    const gridH = contentH * 0.7;
     gridRect = { x: midX, y: bottom - gridH, w: midW, h: gridH };
     const regionH = contentH - gridH - gap;
     const size = Math.max(40, Math.min(midW * 0.5, regionH));
@@ -111,11 +125,11 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
   } else {
     // [steering area][button grid][brake][gas]
     const pedalW = Math.max(70, width * 0.12);
-    const gas: Rect = { x: width - sideInset - pedalW, y: yc, w: pedalW, h: contentH };
+    const gas: Rect = { x: width - sideR - pedalW, y: yc, w: pedalW, h: contentH };
     const brake: Rect = { x: gas.x - gap - pedalW, y: yc, w: pedalW, h: contentH };
     zones.push({ id: 'brake', kind: 'pedal', label: 'BRAKE', rect: brake });
     zones.push({ id: 'gas', kind: 'pedal', label: 'GAS', rect: gas });
-    const steer: Rect = { x: sideInset, y: yc, w: width * 0.36, h: contentH };
+    const steer: Rect = { x: sideL, y: yc, w: width * 0.34, h: contentH };
     const gx = steer.x + steer.w + gap;
     gridRect = { x: gx, y: yc, w: brake.x - gap - gx, h: contentH };
     const size = Math.min(steer.w, contentH);

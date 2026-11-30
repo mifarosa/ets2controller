@@ -141,3 +141,24 @@ test('router: wheel touch and hold zones', () => {
   const r2 = new TouchRouter(z2);
   assert.deepEqual([...r2.update([{ identifier: '1', pageX: l.rect.x + 5, pageY: l.rect.y + 5 }]).hold], ['steerLeft']);
 });
+
+test('layout: all tappable zones are at least 44pt on small and large phones, inside the safe area', () => {
+  const phones = [
+    { w: 667, h: 375, insets: { top: 0, bottom: 21, left: 0, right: 0 } }, // iPhone SE / 8 landscape
+    { w: 844, h: 390, insets: { top: 0, bottom: 21, left: 47, right: 47 } }, // iPhone 14 landscape
+    { w: 932, h: 430, insets: { top: 0, bottom: 21, left: 59, right: 59 } }, // Pro Max landscape
+  ];
+  for (const ph of phones) {
+    for (const mode of ['tilt', 'touch', 'buttons'] as const) {
+      for (let page = 0; page < PAGE_COUNT; page++) {
+        const { zones } = layoutZones(ph.w, ph.h, { mode, page, insets: ph.insets });
+        for (const z of zones) {
+          const where = `${ph.w}x${ph.h} ${mode} p${page} ${z.id} ${Math.round(z.rect.w)}x${Math.round(z.rect.h)}`;
+          assert.ok(z.rect.w >= 44 && z.rect.h >= 44, `too small: ${where}`);
+          assert.ok(z.rect.x >= ph.insets.left && z.rect.x + z.rect.w <= ph.w - ph.insets.right, `outside safe area (x): ${where}`);
+          assert.ok(z.rect.y >= ph.insets.top && z.rect.y + z.rect.h <= ph.h - ph.insets.bottom, `outside safe area (y): ${where}`);
+        }
+      }
+    }
+  }
+});

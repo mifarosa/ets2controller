@@ -1,4 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 
@@ -49,7 +50,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar hidden />
       {inWheel ? (
         <WheelScreen
@@ -67,6 +68,6 @@ export default function App() {
       ) : (
         <ConnectScreen initial={settings} status={status} detail={detail} onConnect={onConnect} />
       )}
-    </>
+    </SafeAreaProvider>
   );
 }

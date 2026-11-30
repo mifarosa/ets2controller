@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Status } from './connection';
 import { MODES, MODE_LABEL } from './layout';
 import type { Settings } from './settings';
+import { useTheme, type Theme } from './theme';
 
 interface Props {
   initial: Settings;
@@ -14,10 +17,18 @@ interface Props {
 
 export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
   const [s, setS] = useState(initial);
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const busy = status === 'connecting';
 
   return (
-    <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={[
+        styles.wrap,
+        { paddingLeft: insets.left + 24, paddingRight: insets.right + 24, paddingBottom: insets.bottom + 24 },
+      ]}
+      keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>ETS2 Wheel</Text>
       <Text style={styles.hint}>
         Run server.py on your PC, then enter the address it prints. Phone and PC must be on the same
@@ -27,8 +38,9 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
       <View style={styles.row}>
         <TextInput
           style={[styles.input, { flex: 2 }]}
+          accessibilityLabel="PC address"
           placeholder="PC address (192.168.1.20)"
-          placeholderTextColor="#666"
+          placeholderTextColor={theme.textDim}
           value={s.address}
           autoCapitalize="none"
           autoCorrect={false}
@@ -37,8 +49,9 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
         />
         <TextInput
           style={[styles.input, { flex: 1 }]}
+          accessibilityLabel="PIN"
           placeholder="PIN (optional)"
-          placeholderTextColor="#666"
+          placeholderTextColor={theme.textDim}
           value={s.pin}
           autoCapitalize="none"
           autoCorrect={false}
@@ -52,17 +65,21 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
           Wheel rotation: {s.rangeDeg * 2}° (±{s.rangeDeg}°)
         </Text>
         <Pressable
-          style={styles.step}
+          accessibilityRole="button"
+          accessibilityLabel="Decrease wheel rotation"
+          style={({ pressed }) => [styles.step, pressed && styles.pressed]}
           onPress={() => setS({ ...s, rangeDeg: Math.max(45, s.rangeDeg - 15) })}>
           <Text style={styles.stepText}>−</Text>
         </Pressable>
         <Pressable
-          style={styles.step}
+          accessibilityRole="button"
+          accessibilityLabel="Increase wheel rotation"
+          style={({ pressed }) => [styles.step, pressed && styles.pressed]}
           onPress={() => setS({ ...s, rangeDeg: Math.min(180, s.rangeDeg + 15) })}>
           <Text style={styles.stepText}>+</Text>
         </Pressable>
         <Text style={[styles.label, { marginLeft: 24 }]}>Invert</Text>
-        <Switch value={s.invert} onValueChange={(invert) => setS({ ...s, invert })} />
+        <Switch accessibilityLabel="Invert steering" value={s.invert} onValueChange={(invert) => setS({ ...s, invert })} />
       </View>
 
       <View style={styles.row}>
@@ -70,9 +87,11 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
         {MODES.map((m) => (
           <Pressable
             key={m}
-            style={[styles.mode, s.steerMode === m && styles.modeOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: s.steerMode === m }}
+            style={({ pressed }) => [styles.mode, s.steerMode === m && styles.modeOn, pressed && styles.pressed]}
             onPress={() => setS({ ...s, steerMode: m })}>
-            <Text style={styles.stepText}>{MODE_LABEL[m]}</Text>
+            <Text style={[styles.stepText, s.steerMode === m && { color: '#fff' }]}>{MODE_LABEL[m]}</Text>
           </Pressable>
         ))}
       </View>
@@ -81,7 +100,9 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
       </Text>
 
       <Pressable
-        style={[styles.connect, (!s.address.trim() || busy) && { opacity: 0.5 }]}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !s.address.trim() || busy }}
+        style={({ pressed }) => [styles.connect, (!s.address.trim() || busy) && { opacity: 0.5 }, pressed && styles.pressed]}
         disabled={!s.address.trim() || busy}
         onPress={() => onConnect(s)}>
         <Text style={styles.connectText}>{busy ? 'Connecting…' : 'Connect'}</Text>
@@ -91,25 +112,20 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { flexGrow: 1, justifyContent: 'center', padding: 32, gap: 16, backgroundColor: '#0b0d10' },
-  title: { color: '#fff', fontSize: 28, fontWeight: '700' },
-  hint: { color: '#9aa4b2', fontSize: 14 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  input: {
-    backgroundColor: '#1a1f27',
-    color: '#fff',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
-  label: { color: '#cfd6e0', fontSize: 15 },
-  step: { backgroundColor: '#1a1f27', borderRadius: 8, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: '#fff', fontSize: 18 },
-  mode: { backgroundColor: '#1a1f27', borderRadius: 8, paddingHorizontal: 16, height: 40, alignItems: 'center', justifyContent: 'center' },
-  modeOn: { backgroundColor: '#2f81f7' },
-  connect: { backgroundColor: '#2f81f7', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  connectText: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  error: { color: '#ff6b6b' },
-});
+const makeStyles = (t: Theme) =>
+  StyleSheet.create({
+    wrap: { flexGrow: 1, justifyContent: 'center', paddingVertical: 24, paddingHorizontal: 48, gap: 16, backgroundColor: t.bg },
+    title: { color: t.text, fontSize: 28, fontWeight: '700' },
+    hint: { color: t.textDim, fontSize: 14 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    input: { backgroundColor: t.surface, color: t.text, borderRadius: 10, paddingHorizontal: 14, minHeight: 44, fontSize: 16, borderWidth: 1, borderColor: t.border },
+    label: { color: t.text, fontSize: 15 },
+    step: { backgroundColor: t.surface, borderRadius: 8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border },
+    stepText: { color: t.text, fontSize: 18 },
+    mode: { backgroundColor: t.surface, borderRadius: 8, paddingHorizontal: 16, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border },
+    modeOn: { backgroundColor: t.accent, borderColor: t.accent },
+    connect: { backgroundColor: t.accent, borderRadius: 12, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    connectText: { color: '#fff', fontSize: 17, fontWeight: '600' },
+    error: { color: t.bad },
+    pressed: { opacity: 0.7, transform: [{ scale: 0.97 }] },
+  });
