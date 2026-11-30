@@ -51,6 +51,13 @@ DEFAULT_KEYS: dict[str, str] = {
     "blinkerLeft": "[",
     "blinkerRight": "]",
     "hazard": "f",
+    "airHorn": "n",
+    "lightFlash": "j",
+    "cruise": "c",
+    "trailer": "t",
+    "beacon": "o",
+    "cabLight": "i",
+    "cam1": "1", "cam2": "2", "cam3": "3", "cam4": "4", "cam5": "5", "cam6": "6",
 }
 
 PEDAL_ON = 0.10   # pedal value that presses the key

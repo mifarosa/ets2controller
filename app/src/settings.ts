@@ -1,13 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import type { SteerMode } from './steering';
+
 export interface Settings {
   address: string; // PC address, e.g. 192.168.1.20 or 192.168.1.20:8765
   pin: string;
-  rangeDeg: number; // wheel rotation for full lock
+  rangeDeg: number; // wheel rotation from center to full lock (total = 2x)
+  steerMode: SteerMode;
   invert: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { address: '', pin: '', rangeDeg: 90, invert: false };
+export const DEFAULT_SETTINGS: Settings = { address: '', pin: '', rangeDeg: 135, steerMode: 'tilt', invert: false };
 
 const KEY = 'ets2wheel.settings.v1';
 

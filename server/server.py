@@ -11,11 +11,26 @@ from typing import Any
 
 import websockets
 
-from keyboard import Keyboard
+from keyboard import Keyboard, parse_chord
 from mapper import DEFAULT_BUTTON_NAMES, DEFAULT_KEYS, Mapper
 
 log = logging.getLogger("ets2wheel")
 WATCHDOG_TIMEOUT = 0.5  # seconds without axes before the pad is centered
+
+
+def load_keys(path: str | None) -> dict[str, str]:
+    """Default key map, optionally overridden by a JSON file (null removes a mapping)."""
+    keys = dict(DEFAULT_KEYS)
+    if path:
+        with open(path, encoding="utf-8") as f:
+            overrides = json.load(f)
+        for control, spec in overrides.items():
+            if spec is None:
+                keys.pop(control, None)
+            else:
+                parse_chord(spec)  # fail early on typos
+                keys[control] = spec
+    return keys
 
 
 def local_ips() -> list[str]:
@@ -113,6 +128,8 @@ async def main() -> None:
                         help="vjoy = absolute wheel axis (needs vJoy driver); auto uses vJoy if present")
     parser.add_argument("--vjoy-device", type=int, default=1)
     parser.add_argument("--vjoy-dll", default=None)
+    parser.add_argument("--keys", default=None,
+                        help="JSON file overriding the control->key map (see keys.example.json)")
     parser.add_argument("--debug", action="store_true", help="print what the phone sends")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -135,7 +152,8 @@ async def main() -> None:
             log.warning("vJoy unavailable (%s); falling back to gamepad steering", e)
     if wheel is None:
         log.info("steering: virtual gamepad left stick")
-    mapper = Mapper(pad, buttons, keyboard, DEFAULT_KEYS, wheel)
+    keys = load_keys(args.keys)
+    mapper = Mapper(pad, buttons, keyboard, keys, wheel)
     bridge = Bridge(mapper, args.pin, args.debug)
     bridge.loop = asyncio.get_running_loop()
 

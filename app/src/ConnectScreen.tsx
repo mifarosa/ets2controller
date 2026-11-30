@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import type { Status } from './connection';
+import { MODES, MODE_LABEL } from './layout';
 import type { Settings } from './settings';
 
 interface Props {
@@ -47,10 +48,12 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
       </View>
 
       <View style={styles.row}>
-        <Text style={styles.label}>Steering range: ±{s.rangeDeg}°</Text>
+        <Text style={styles.label}>
+          Wheel rotation: {s.rangeDeg * 2}° (±{s.rangeDeg}°)
+        </Text>
         <Pressable
           style={styles.step}
-          onPress={() => setS({ ...s, rangeDeg: Math.max(30, s.rangeDeg - 15) })}>
+          onPress={() => setS({ ...s, rangeDeg: Math.max(45, s.rangeDeg - 15) })}>
           <Text style={styles.stepText}>−</Text>
         </Pressable>
         <Pressable
@@ -61,6 +64,21 @@ export function ConnectScreen({ initial, status, detail, onConnect }: Props) {
         <Text style={[styles.label, { marginLeft: 24 }]}>Invert</Text>
         <Switch value={s.invert} onValueChange={(invert) => setS({ ...s, invert })} />
       </View>
+
+      <View style={styles.row}>
+        <Text style={styles.label}>Steering:</Text>
+        {MODES.map((m) => (
+          <Pressable
+            key={m}
+            style={[styles.mode, s.steerMode === m && styles.modeOn]}
+            onPress={() => setS({ ...s, steerMode: m })}>
+            <Text style={styles.stepText}>{MODE_LABEL[m]}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.hint}>
+        Tilt = turn the phone like a wheel. Wheel = drag the on-screen wheel. Arrows = hold left/right.
+      </Text>
 
       <Pressable
         style={[styles.connect, (!s.address.trim() || busy) && { opacity: 0.5 }]}
@@ -88,7 +106,9 @@ const styles = StyleSheet.create({
   },
   label: { color: '#cfd6e0', fontSize: 15 },
   step: { backgroundColor: '#1a1f27', borderRadius: 8, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  stepText: { color: '#fff', fontSize: 22 },
+  stepText: { color: '#fff', fontSize: 18 },
+  mode: { backgroundColor: '#1a1f27', borderRadius: 8, paddingHorizontal: 16, height: 40, alignItems: 'center', justifyContent: 'center' },
+  modeOn: { backgroundColor: '#2f81f7' },
   connect: { backgroundColor: '#2f81f7', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   connectText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   error: { color: '#ff6b6b' },

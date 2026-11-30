@@ -13,6 +13,17 @@ iPhone (Expo app)  --Wi-Fi / WebSocket-->  PC (server/server.py)  -->  virtual X
 - **Multi-touch:** gas + gear shifting + steering at the same time.
 - **Haptics:** game rumble is forwarded to the phone.
 
+## Steering modes (switch in-game with the **mode** tab)
+
+| Mode | How it works |
+|---|---|
+| **Tilt** | Turn the phone like a wheel. Rotation is absolute: with the default 270° total (±135°), turning the phone 135° gives full lock. Tap **Center** to recalibrate. |
+| **Wheel** | Drag the on-screen wheel in a circle; it can turn more than a half-turn and springs back to center when you let go. |
+| **Arrows** | Hold the big left/right buttons; steering ramps up while held and returns to center on release. |
+
+Total wheel rotation (90°–360°) is set on the connect screen. The tabs **1 / 2 / 3** switch button pages
+(drive, truck, cameras).
+
 ## 1. PC side (Windows)
 
 1. Install the **ViGEmBus** driver: https://github.com/nefarius/ViGEmBus/releases
@@ -66,7 +77,12 @@ By default the bridge sends **gas (W), brake (S), horn (H), engine (E), park bra
 lights (L), high beam (K), wipers (P), blinkers ([ and ]) and hazard (F)** as ETS2's default
 keyboard keys, so those need no in-game binding (keep the ETS2 window focused). Steering and
 gear +/- still go through the virtual gamepad. Start the server with `--no-keys` for gamepad only.
-Pedals are on/off in key mode. If a key does nothing, check/rebind it in Options > Controls.
+Pedals are on/off in key mode.
+The key for every phone button lives in `server/mapper.py` (`DEFAULT_KEYS`); override any of them with a JSON
+file: `python server.py --keys keys.json` (see `server/keys.example.json`; `"ctrl+e"` style chords work,
+`null` removes a mapping). The defaults are my best recollection of ETS2's default keys and are **not verified**
+in-game, especially hazard (F), trailer (T), beacon (O), cab light (I) and the camera digits: check Options >
+Controls and override whatever differs. If a key does nothing, check/rebind it in Options > Controls.
 
 ### Gamepad mapping (steering, gear, and with --no-keys everything)
 

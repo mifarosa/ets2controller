@@ -148,3 +148,38 @@ class WheelTest(unittest.TestCase):
         self.assertEqual(wheel.value, 1.0)  # clamped
         m.neutral()
         self.assertEqual(wheel.value, 0.0)
+
+
+class KeysTest(unittest.TestCase):
+    def test_parse_chord_and_table(self):
+        from keyboard import SCANCODES, parse_chord
+        self.assertEqual(parse_chord("ctrl+e"), ["ctrl", "e"])
+        self.assertEqual(parse_chord("["), ["["])
+        with self.assertRaises(ValueError):
+            parse_chord("ctrl+banana")
+        self.assertEqual(SCANCODES["w"], (0x11, False))
+        self.assertEqual(SCANCODES["s"], (0x1F, False))
+        self.assertEqual(SCANCODES["z"], (0x2C, False))
+        self.assertEqual(SCANCODES["1"], (0x02, False))
+        self.assertEqual(SCANCODES["0"], (0x0B, False))
+        self.assertEqual(SCANCODES["f1"], (0x3B, False))
+        self.assertTrue(SCANCODES["left"][1])
+
+    def test_default_keys_are_all_valid(self):
+        from keyboard import parse_chord
+        from mapper import DEFAULT_KEYS
+        for control, spec in DEFAULT_KEYS.items():
+            parse_chord(spec)
+
+    def test_load_keys_overrides(self):
+        import json, tempfile, os
+        from server import load_keys
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"horn": "ctrl+h", "trailer": None}, f)
+        try:
+            keys = load_keys(f.name)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(keys["horn"], "ctrl+h")
+        self.assertNotIn("trailer", keys)
+        self.assertIn("gas", keys)

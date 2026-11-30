@@ -57,6 +57,11 @@ export default function App() {
           connection={connection}
           status={status}
           rumbleRef={rumbleRef}
+          onModeChange={(steerMode) => {
+            const next = { ...settings, steerMode };
+            setSettings(next);
+            saveSettings(next);
+          }}
           onExit={exit}
         />
       ) : (

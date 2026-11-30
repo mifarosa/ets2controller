@@ -16,6 +16,10 @@ export interface RouterState {
   brake: number;
   /** Protocol button ids currently held. */
   down: Set<string>;
+  /** Hold-type zones (steer left/right) currently pressed. */
+  hold: Set<string>;
+  /** Position of the finger on the on-screen wheel, if any. */
+  wheelTouch: { x: number; y: number } | null;
   /** UI zone ids that were newly pressed by this update. */
   uiPressed: string[];
 }
@@ -39,10 +43,15 @@ export class TouchRouter {
     this.zones = zones;
   }
 
+  /**
+   * Swap the layout (page / mode change). Touches keep their zone if it still
+   * exists, so a finger resting on the same button does not re-trigger it.
+   */
   setZones(zones: Zone[]): void {
     this.zones = zones;
-    this.owner.clear();
-    this.heldUi.clear();
+    const ids = new Set(zones.map((z) => z.id));
+    for (const [touch, zone] of [...this.owner]) if (!ids.has(zone)) this.owner.delete(touch);
+    this.heldUi = new Set([...this.heldUi].filter((id) => ids.has(id)));
   }
 
   update(touches: TouchPoint[]): RouterState {
@@ -57,7 +66,9 @@ export class TouchRouter {
     }
 
     const byId = new Map(this.zones.map((z) => [z.id, z]));
-    const state: RouterState = { gas: 0, brake: 0, down: new Set(), uiPressed: [] };
+    const state: RouterState = {
+      gas: 0, brake: 0, down: new Set(), hold: new Set(), wheelTouch: null, uiPressed: [],
+    };
     const uiNow = new Set<string>();
 
     for (const t of touches) {
@@ -69,6 +80,10 @@ export class TouchRouter {
         else state.brake = Math.max(state.brake, v);
       } else if (zone.kind === 'btn') {
         state.down.add(zone.id);
+      } else if (zone.kind === 'hold') {
+        state.hold.add(zone.id);
+      } else if (zone.kind === 'wheel') {
+        state.wheelTouch = state.wheelTouch ?? { x: t.pageX, y: t.pageY };
       } else {
         uiNow.add(zone.id);
         if (!this.heldUi.has(zone.id)) state.uiPressed.push(zone.id);

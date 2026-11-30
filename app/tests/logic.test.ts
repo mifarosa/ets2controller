@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { rollDeg, smooth, steerFrom, wrapDeg } from '../src/steering.ts';
+import { angleAround, rampSteer, rollDeg, smooth, steerFrom, touchWheelStep, wrapDeg } from '../src/steering.ts';
 import { TouchRouter } from '../src/touchRouter.ts';
 import type { Zone } from '../src/layout.ts';
 
@@ -72,4 +72,72 @@ test('router: ui press fires once per touch', () => {
   assert.deepEqual(r.update([p]).uiPressed, []);
   r.update([]);
   assert.deepEqual(r.update([p]).uiPressed, ['exit']);
+});
+
+test('angleAround is clockwise from the top', () => {
+  assert.equal(Math.round(angleAround(0, 0, 0, -10)), 0);
+  assert.equal(Math.round(angleAround(0, 0, 10, 0)), 90);
+  assert.equal(Math.round(angleAround(0, 0, 0, 10)), 180);
+  assert.equal(Math.round(angleAround(0, 0, -10, 0)), -90);
+});
+
+test('touch wheel follows the finger past 180 deg and springs back', () => {
+  let s = { angle: 0, lastTouch: null as number | null };
+  // finger sweeps clockwise 0 -> 170 -> -160 (= 200) in steps
+  for (const a of [0, 60, 120, 170, -160]) s = touchWheelStep(s, a, 270, 0.016);
+  assert.equal(Math.round(s.angle), 200);
+  s = touchWheelStep(s, 100, 270, 0.016); // clamps at the limit
+  s = touchWheelStep(s, -170, 270, 0.016);
+  assert.ok(s.angle <= 270);
+  const released = touchWheelStep({ angle: 100, lastTouch: 5 }, null, 270, 0.1);
+  assert.equal(released.angle, 100 - 54);
+  assert.equal(touchWheelStep({ angle: 3, lastTouch: null }, null, 270, 0.1).angle, 0);
+});
+
+test('rampSteer rises while held and returns when released', () => {
+  assert.ok(Math.abs(rampSteer(0, 1, 0.1) - 0.16) < 1e-9);
+  assert.equal(rampSteer(0.95, 1, 0.5), 1);
+  assert.equal(rampSteer(-0.9, 0, 1), 0);
+  assert.ok(Math.abs(rampSteer(0.5, 0, 0.1) - 0.2) < 1e-9);
+});
+
+import { layoutZones, PAGE_COUNT } from '../src/layout.ts';
+
+test('layout: every mode has pedals, tabs, exit and 12-slot pages inside the screen', () => {
+  for (const mode of ['tilt', 'touch', 'buttons'] as const) {
+    for (let page = 0; page < PAGE_COUNT; page++) {
+      const { zones } = layoutZones(844, 390, { mode, page });
+      const ids = new Set(zones.map((z) => z.id));
+      for (const id of ['gas', 'brake', 'exit', 'mode', 'center', 'page0']) assert.ok(ids.has(id), `${mode}/${page} ${id}`);
+      assert.equal(ids.has('wheel'), mode === 'touch');
+      assert.equal(ids.has('steerLeft'), mode === 'buttons');
+      assert.equal(ids.size, zones.length, 'unique ids');
+      for (const z of zones) {
+        assert.ok(z.rect.x >= 0 && z.rect.y >= 0 && z.rect.x + z.rect.w <= 844 && z.rect.y + z.rect.h <= 390, `${mode} ${z.id} in bounds`);
+        assert.ok(z.rect.w > 20 && z.rect.h > 20, `${mode} ${z.id} big enough`);
+      }
+    }
+  }
+});
+
+test('router: a finger resting on the mode tab does not re-fire after a layout change', () => {
+  const a = layoutZones(844, 390, { mode: 'tilt', page: 0 });
+  const r = new TouchRouter(a.zones);
+  const mode = a.zones.find((z) => z.id === 'mode')!;
+  const p = { identifier: '1', pageX: mode.rect.x + 5, pageY: mode.rect.y + 5 };
+  assert.deepEqual(r.update([p]).uiPressed, ['mode']);
+  r.setZones(layoutZones(844, 390, { mode: 'touch', page: 0 }).zones);
+  assert.deepEqual(r.update([p]).uiPressed, []);
+});
+
+test('router: wheel touch and hold zones', () => {
+  const { zones } = layoutZones(844, 390, { mode: 'touch', page: 0 });
+  const w = zones.find((z) => z.id === 'wheel')!;
+  const r = new TouchRouter(zones);
+  const s = r.update([{ identifier: '1', pageX: w.rect.x + 10, pageY: w.rect.y + 10 }]);
+  assert.deepEqual(s.wheelTouch, { x: w.rect.x + 10, y: w.rect.y + 10 });
+  const z2 = layoutZones(844, 390, { mode: 'buttons', page: 0 }).zones;
+  const l = z2.find((z) => z.id === 'steerLeft')!;
+  const r2 = new TouchRouter(z2);
+  assert.deepEqual([...r2.update([{ identifier: '1', pageX: l.rect.x + 5, pageY: l.rect.y + 5 }]).hold], ['steerLeft']);
 });
