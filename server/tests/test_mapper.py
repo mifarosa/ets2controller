@@ -170,16 +170,3 @@ class KeysTest(unittest.TestCase):
         from mapper import DEFAULT_KEYS
         for control, spec in DEFAULT_KEYS.items():
             parse_chord(spec)
-
-    def test_load_keys_overrides(self):
-        import json, tempfile, os
-        from server import load_keys
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-            json.dump({"horn": "ctrl+h", "trailer": None}, f)
-        try:
-            keys = load_keys(f.name)
-        finally:
-            os.unlink(f.name)
-        self.assertEqual(keys["horn"], "ctrl+h")
-        self.assertNotIn("trailer", keys)
-        self.assertIn("gas", keys)

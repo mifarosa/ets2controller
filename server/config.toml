@@ -1,0 +1,24 @@
+# ETS2 phone-wheel bridge settings. Edit, save, then run:  python server.py
+
+# Port the phone connects to (shown on the phone as address:port).
+port = 8765
+
+# Require this PIN from the phone. Leave empty ("") to allow anyone on your Wi-Fi.
+pin = "1234"
+
+# Steering output:
+#   "auto"    - use vJoy if installed, otherwise the virtual gamepad stick
+#   "vjoy"    - absolute wheel axis through vJoy (stop with an error if unavailable)
+#   "gamepad" - left stick of the virtual Xbox pad
+steering = "auto"
+
+# Send gas, brake and the buttons as ETS2's default keyboard keys
+# (no in-game binding needed). false = gamepad only.
+keyboard = true
+
+# vJoy device number (1-16) and optional path to vJoyInterface.dll.
+vjoy_device = 1
+vjoy_dll = ""
+
+# Print what the phone sends (useful when something does not work).
+debug = false

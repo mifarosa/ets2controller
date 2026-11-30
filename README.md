@@ -27,15 +27,15 @@ Total wheel rotation (90°–360°) is set on the connect screen. The tabs **1 /
 ## 1. PC side (Windows)
 
 1. Install the **ViGEmBus** driver: https://github.com/nefarius/ViGEmBus/releases
-2. Install Python 3.10+ and run:
+2. Install Python 3.11+, edit `server/config.toml` (PIN, steering mode, keyboard on/off, ...) and run:
 
 ```bash
 cd server
 pip install -r requirements.txt
-python server.py --pin 1234
+python server.py
 ```
 
-It prints the address(es) to type on the phone. `--pin` is optional but recommended
+It prints the address(es) to type on the phone. Setting a `pin` in `config.toml` is recommended
 (anyone on your Wi-Fi could otherwise drive your virtual gamepad). Allow Python through
 the Windows firewall for private networks (port 8765).
 
@@ -64,9 +64,9 @@ absolute wheel position.
 
 1. Install the vJoy driver (e.g. the signed 2.1.9.x build from https://github.com/jshafer817/vJoy/releases) and reboot.
 2. Open **Configure vJoy**, device 1: make sure the **X axis** is enabled, then Apply.
-3. Start the server. With `--steering auto` (default) it uses vJoy when present and prints
-   `steering: vJoy device 1, X axis (absolute)`. Use `--steering vjoy` to fail loudly instead of
-   falling back, or `--steering gamepad` for the old stick behaviour.
+3. In `server/config.toml` set `steering = "auto"` (default: vJoy when present, else gamepad stick),
+   `"vjoy"` (fail loudly if vJoy is missing) or `"gamepad"`. On start the server prints
+   `steering: vJoy device 1, X axis (absolute)`.
 4. In ETS2: Options > Controls > **Steering**, click the row and turn the phone: it binds to the
    vJoy X axis. Remove/unbind the left-stick steering if it is still assigned. Set steering
    sensitivity to the maximum and non-linearity to the minimum.
@@ -76,15 +76,14 @@ absolute wheel position.
 By default the bridge sends **gas (W), brake (S), horn (H), engine (E), park brake (Space),
 lights (L), high beam (K), wipers (P), blinkers ([ and ]) and hazard (F)** as ETS2's default
 keyboard keys, so those need no in-game binding (keep the ETS2 window focused). Steering and
-gear +/- still go through the virtual gamepad. Start the server with `--no-keys` for gamepad only.
+gear +/- still go through the virtual gamepad. Set `keyboard = false` in `config.toml` for gamepad only.
 Pedals are on/off in key mode.
-The key for every phone button lives in `server/mapper.py` (`DEFAULT_KEYS`); override any of them with a JSON
-file: `python server.py --keys keys.json` (see `server/keys.example.json`; `"ctrl+e"` style chords work,
-`null` removes a mapping). The defaults are my best recollection of ETS2's default keys and are **not verified**
-in-game, especially hazard (F), trailer (T), beacon (O), cab light (I) and the camera digits: check Options >
-Controls and override whatever differs. If a key does nothing, check/rebind it in Options > Controls.
+The key for every phone button is listed in `server/mapper.py` (`DEFAULT_KEYS`). They are my best
+recollection of ETS2's default keys and are **not verified** in-game, especially hazard (F), trailer (T),
+beacon (O), cab light (I) and the camera digits: check Options > Controls, and if a key differs either
+rebind it in the game or change it in `DEFAULT_KEYS`.
 
-### Gamepad mapping (steering, gear, and with --no-keys everything)
+### Gamepad mapping (steering, gear, and with keyboard = false everything)
 
 In-game: *Options → Controls →* choose **Gamepad** and bind. Default mapping sent by the bridge:
 

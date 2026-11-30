@@ -1,7 +1,9 @@
-"""ETS2 phone-wheel bridge: WebSocket in, virtual Xbox 360 pad out (Windows)."""
+"""ETS2 phone-wheel bridge: WebSocket in, virtual pad / vJoy / keyboard out (Windows).
+
+Settings live in config.toml next to this file; just run: python server.py
+"""
 from __future__ import annotations
 
-import argparse
 import asyncio
 import json
 import logging
@@ -11,26 +13,12 @@ from typing import Any
 
 import websockets
 
-from keyboard import Keyboard, parse_chord
+from config import Config, ConfigError, load_config
+from keyboard import Keyboard
 from mapper import DEFAULT_BUTTON_NAMES, DEFAULT_KEYS, Mapper
 
 log = logging.getLogger("ets2wheel")
 WATCHDOG_TIMEOUT = 0.5  # seconds without axes before the pad is centered
-
-
-def load_keys(path: str | None) -> dict[str, str]:
-    """Default key map, optionally overridden by a JSON file (null removes a mapping)."""
-    keys = dict(DEFAULT_KEYS)
-    if path:
-        with open(path, encoding="utf-8") as f:
-            overrides = json.load(f)
-        for control, spec in overrides.items():
-            if spec is None:
-                keys.pop(control, None)
-            else:
-                parse_chord(spec)  # fail early on typos
-                keys[control] = spec
-    return keys
 
 
 def local_ips() -> list[str]:
@@ -117,44 +105,31 @@ class Bridge:
             asyncio.run_coroutine_threadsafe(ws.send(payload), self.loop)
 
 
-async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--pin", default=None, help="require this PIN from the phone")
-    parser.add_argument("--no-keys", action="store_true",
-                        help="gamepad only: do not send pedals/buttons as keyboard keys")
-    parser.add_argument("--steering", choices=["auto", "vjoy", "gamepad"], default="auto",
-                        help="vjoy = absolute wheel axis (needs vJoy driver); auto uses vJoy if present")
-    parser.add_argument("--vjoy-device", type=int, default=1)
-    parser.add_argument("--vjoy-dll", default=None)
-    parser.add_argument("--keys", default=None,
-                        help="JSON file overriding the control->key map (see keys.example.json)")
-    parser.add_argument("--debug", action="store_true", help="print what the phone sends")
-    args = parser.parse_args()
+async def main(cfg: Config) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     import vgamepad as vg  # Windows only; needs the ViGEmBus driver installed
 
     pad = vg.VX360Gamepad()
     buttons = {k: getattr(vg.XUSB_BUTTON, v) for k, v in DEFAULT_BUTTON_NAMES.items()}
-    keyboard = None if args.no_keys else Keyboard()
-    wheel = None
-    if args.steering != "gamepad":
-        try:
-            from vjoy import VJoyError, VJoyWheel
+    keyboard = Keyboard() if cfg.keyboard else None
 
-            wheel = VJoyWheel(args.vjoy_device, args.vjoy_dll)
-            log.info("steering: vJoy device %d, X axis (absolute)", args.vjoy_device)
+    wheel = None
+    if cfg.steering != "gamepad":
+        try:
+            from vjoy import VJoyWheel
+
+            wheel = VJoyWheel(cfg.vjoy_device, cfg.vjoy_dll or None)
+            log.info("steering: vJoy device %d, X axis (absolute)", cfg.vjoy_device)
         except Exception as e:  # VJoyError, ImportError, OSError
-            if args.steering == "vjoy":
+            if cfg.steering == "vjoy":
                 raise SystemExit(f"vJoy unavailable: {e}")
             log.warning("vJoy unavailable (%s); falling back to gamepad steering", e)
     if wheel is None:
         log.info("steering: virtual gamepad left stick")
-    keys = load_keys(args.keys)
-    mapper = Mapper(pad, buttons, keyboard, keys, wheel)
-    bridge = Bridge(mapper, args.pin, args.debug)
+    log.info("pedals/buttons: %s", "keyboard keys" if keyboard else "gamepad only")
+
+    bridge = Bridge(Mapper(pad, buttons, keyboard, DEFAULT_KEYS, wheel), cfg.pin or None, cfg.debug)
     bridge.loop = asyncio.get_running_loop()
 
     def notification(client, target, large_motor, small_motor, led_number, user_data):
@@ -162,15 +137,19 @@ async def main() -> None:
 
     pad.register_notification(callback_function=notification)
 
-    async with websockets.serve(bridge.handler, args.host, args.port):
+    async with websockets.serve(bridge.handler, "0.0.0.0", cfg.port):
         log.info("virtual Xbox 360 pad created")
         for ip in local_ips():
-            log.info("enter this address on the phone:  %s:%d", ip, args.port)
+            log.info("enter this address on the phone:  %s:%d", ip, cfg.port)
         await bridge.watchdog()
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        config = load_config()
+    except ConfigError as e:
+        raise SystemExit(f"config error: {e}")
+    try:
+        asyncio.run(main(config))
     except KeyboardInterrupt:
         pass
