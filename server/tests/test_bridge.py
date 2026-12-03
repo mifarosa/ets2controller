@@ -48,6 +48,27 @@ class BridgeTest(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(ws.recv(), 1)
         self.assertEqual(self.pad.stick, (0.0, 0.0))
 
+    async def _try(self, pin):
+        async with websockets.connect(f"ws://127.0.0.1:{self.port}") as ws:
+            await ws.send(json.dumps({"t": "hello", "pin": pin}))
+            try:
+                return json.loads(await asyncio.wait_for(ws.recv(), 1))
+            except websockets.ConnectionClosed:
+                return None
+
+    async def test_repeated_wrong_pins_lock_the_address_out(self):
+        for _ in range(5):
+            self.assertEqual((await self._try("0000"))["msg"], "bad pin")
+        # Even the right PIN is refused for a while now.
+        self.assertIn("too many", (await self._try("1234"))["msg"])
+        # After the lockout the right PIN works again.
+        ip = next(iter(self.bridge._failures))
+        self.bridge._failures[ip] = (0, 0.0)
+        self.assertEqual((await self._try("1234"))["t"], "ready")
+
+    async def test_non_string_pin_is_rejected(self):
+        self.assertEqual((await self._try(1234))["msg"], "bad pin")
+
 
 if __name__ == "__main__":
     unittest.main()

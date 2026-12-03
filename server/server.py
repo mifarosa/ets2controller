@@ -5,6 +5,7 @@ Settings live in config.toml next to this file; just run: python server.py
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import socket
@@ -19,6 +20,8 @@ from mapper import DEFAULT_BUTTON_NAMES, DEFAULT_KEYS, Mapper
 
 log = logging.getLogger("ets2wheel")
 WATCHDOG_TIMEOUT = 0.5  # seconds without axes before the pad is centered
+MAX_PIN_FAILURES = 5  # wrong PINs from one address before it has to wait
+PIN_LOCKOUT = 60.0  # seconds; a 4-digit PIN could otherwise be tried through in minutes
 
 
 def local_ips() -> list[str]:
@@ -46,9 +49,26 @@ class Bridge:
         self.clients: set[Any] = set()
         self.last_axes = 0.0
         self.loop: asyncio.AbstractEventLoop | None = None
+        self._failures: dict[str, tuple[int, float]] = {}  # ip -> (wrong PINs, locked until)
+
+    def _pin_ok(self, sent: Any) -> bool:
+        return isinstance(sent, str) and hmac.compare_digest(sent.encode(), str(self.pin).encode())
+
+    def _locked_out(self, ip: str) -> bool:
+        _, until = self._failures.get(ip, (0, 0.0))
+        return time.monotonic() < until
+
+    def _record_failure(self, ip: str) -> None:
+        count, _ = self._failures.get(ip, (0, 0.0))
+        count += 1
+        until = time.monotonic() + PIN_LOCKOUT if count >= MAX_PIN_FAILURES else 0.0
+        self._failures[ip] = (0 if until else count, until)
+        if until:
+            log.warning("too many wrong PINs from %s; ignoring it for %.0f s", ip, PIN_LOCKOUT)
 
     async def handler(self, ws: Any) -> None:
         authed = self.pin is None
+        ip = str((ws.remote_address or ("?",))[0])
         try:
             async for raw in ws:
                 try:
@@ -58,9 +78,15 @@ class Bridge:
                 if not isinstance(msg, dict):
                     continue
                 if not authed:
-                    if msg.get("t") == "hello" and msg.get("pin") == self.pin:
+                    if self._locked_out(ip):
+                        await ws.send(json.dumps({"t": "error", "msg": "too many tries, wait a minute"}))
+                        await ws.close(code=4002, reason="locked")
+                        return
+                    if msg.get("t") == "hello" and self._pin_ok(msg.get("pin")):
                         authed = True
+                        self._failures.pop(ip, None)
                     else:
+                        self._record_failure(ip)
                         await ws.send(json.dumps({"t": "error", "msg": "bad pin"}))
                         await ws.close(code=4001, reason="bad pin")
                         return
@@ -97,12 +123,26 @@ class Bridge:
                 self.last_axes = time.monotonic()
 
     def on_rumble(self, large: int, small: int) -> None:
-        """Called from vgamepad's notification thread."""
-        if self.loop is None or not self.clients:
+        """Called from vgamepad's notification thread.
+
+        The client set belongs to the event loop thread, so the loop does the sending:
+        iterating it here could race with a phone connecting or leaving.
+        """
+        if self.loop is None:
             return
         payload = json.dumps({"t": "rumble", "large": large, "small": small})
+        self.loop.call_soon_threadsafe(self._broadcast, payload)
+
+    def _broadcast(self, payload: str) -> None:
         for ws in list(self.clients):
-            asyncio.run_coroutine_threadsafe(ws.send(payload), self.loop)
+            asyncio.ensure_future(self._send_quietly(ws, payload))
+
+    @staticmethod
+    async def _send_quietly(ws: Any, payload: str) -> None:
+        try:
+            await ws.send(payload)
+        except websockets.ConnectionClosed:
+            pass
 
 
 async def main(cfg: Config) -> None:
