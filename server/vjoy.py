@@ -10,7 +10,9 @@ import ctypes
 import os
 import sys
 
-HID_USAGE_X = 0x30
+HID_USAGE_X = 0x30  # steering
+HID_USAGE_Y = 0x31  # gas
+HID_USAGE_Z = 0x32  # brake
 VJD_STAT_OWN, VJD_STAT_FREE, VJD_STAT_BUSY, VJD_STAT_MISS = 0, 1, 2, 3
 
 DLL_CANDIDATES = [
@@ -54,12 +56,14 @@ class VJoyWheel:
             raise VJoyError(f"vJoy device {device_id} is used by another program")
         if status != VJD_STAT_OWN and not d.AcquireVJD(device_id):
             raise VJoyError(f"could not acquire vJoy device {device_id}")
-        if not d.GetVJDAxisExist(device_id, HID_USAGE_X):
-            raise VJoyError("vJoy device has no X axis enabled (enable it in 'Configure vJoy')")
-        axis_max = ctypes.c_long(0)
-        if not d.GetVJDAxisMax(device_id, HID_USAGE_X, ctypes.byref(axis_max)) or axis_max.value <= 0:
-            raise VJoyError("could not read the vJoy X axis range")
-        self._max = axis_max.value
+        self._max: dict[int, int] = {}
+        for usage, name in ((HID_USAGE_X, "X"), (HID_USAGE_Y, "Y"), (HID_USAGE_Z, "Z")):
+            if not d.GetVJDAxisExist(device_id, usage):
+                raise VJoyError(f"vJoy device has no {name} axis enabled (enable X, Y and Z in 'Configure vJoy')")
+            axis_max = ctypes.c_long(0)
+            if not d.GetVJDAxisMax(device_id, usage, ctypes.byref(axis_max)) or axis_max.value <= 0:
+                raise VJoyError(f"could not read the vJoy {name} axis range")
+            self._max[usage] = axis_max.value
         self.reset()
 
     @staticmethod
@@ -73,13 +77,22 @@ class VJoyWheel:
                     continue
         raise VJoyError("vJoyInterface.dll not found; install vJoy or pass --vjoy-dll")
 
+    def _set(self, usage: int, fraction: float) -> None:
+        fraction = max(0.0, min(1.0, fraction))
+        self._dll.SetAxis(int(fraction * self._max[usage]), self.device_id, usage)
+
     def set_steer(self, value: float) -> None:
-        """value in [-1, 1] -> full axis range, 0 = center."""
-        value = max(-1.0, min(1.0, value))
-        self._dll.SetAxis(int((value + 1.0) / 2.0 * self._max), self.device_id, HID_USAGE_X)
+        """value in [-1, 1] -> full X axis range, 0 = center."""
+        self._set(HID_USAGE_X, (max(-1.0, min(1.0, value)) + 1.0) / 2.0)
+
+    def set_pedals(self, gas: float, brake: float) -> None:
+        """Analog pedals: 0 (released) .. 1 (floored) on the Y (gas) and Z (brake) axes."""
+        self._set(HID_USAGE_Y, gas)
+        self._set(HID_USAGE_Z, brake)
 
     def reset(self) -> None:
         self.set_steer(0.0)
+        self.set_pedals(0.0, 0.0)
 
     def close(self) -> None:
         self._dll.RelinquishVJD(self.device_id)

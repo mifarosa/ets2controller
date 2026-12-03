@@ -7,6 +7,7 @@ from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).with_name("config.toml")
 STEERING_CHOICES = ("auto", "vjoy", "gamepad")
+PEDALS_CHOICES = ("auto", "vjoy", "keys", "gamepad")
 
 
 class ConfigError(ValueError):
@@ -18,6 +19,7 @@ class Config:
     port: int = 8765
     pin: str = ""
     steering: str = "auto"
+    pedals: str = "auto"
     keyboard: bool = True
     vjoy_device: int = 1
     vjoy_dll: str = ""
@@ -48,6 +50,8 @@ def load_config(path: Path | str | None = None) -> Config:
         raise ConfigError(f"{path.name}: 'port' must be 1-65535")
     if cfg.steering not in STEERING_CHOICES:
         raise ConfigError(f"{path.name}: 'steering' must be one of {', '.join(STEERING_CHOICES)}")
+    if cfg.pedals not in PEDALS_CHOICES:
+        raise ConfigError(f"{path.name}: 'pedals' must be one of {', '.join(PEDALS_CHOICES)}")
     if not 1 <= cfg.vjoy_device <= 16:
         raise ConfigError(f"{path.name}: 'vjoy_device' must be 1-16")
     return cfg

@@ -132,8 +132,12 @@ class FakeWheel:
     def set_steer(self, value):
         self.value = value
 
+    def set_pedals(self, gas, brake):
+        self.pedals = (gas, brake)
+
     def reset(self):
         self.value = 0.0
+        self.pedals = (0.0, 0.0)
         self.resets += 1
 
 
@@ -170,3 +174,22 @@ class KeysTest(unittest.TestCase):
         from mapper import DEFAULT_KEYS
         for control, spec in DEFAULT_KEYS.items():
             parse_chord(spec)
+
+
+class AnalogPedalsTest(unittest.TestCase):
+    def test_pedals_are_proportional_on_the_wheel_axes(self):
+        pad, wheel = FakePad(), FakeWheel()
+        m = Mapper(pad, {}, wheel=wheel, analog_pedals=True)
+        m.handle({"t": "axes", "steer": 0.2, "gas": 0.37, "brake": 0.81})
+        self.assertEqual(wheel.pedals, (0.37, 0.81))
+        self.assertEqual((pad.rt, pad.lt), (0.0, 0.0))
+        m.handle({"t": "axes", "steer": 0, "gas": 7, "brake": -1})
+        self.assertEqual(wheel.pedals, (1.0, 0.0))  # clamped
+        m.neutral()
+        self.assertEqual(wheel.pedals, (0.0, 0.0))
+
+    def test_analog_flag_ignored_without_wheel(self):
+        pad = FakePad()
+        m = Mapper(pad, {}, analog_pedals=True)
+        m.handle({"t": "axes", "steer": 0, "gas": 0.5, "brake": 0.25})
+        self.assertEqual((pad.rt, pad.lt), (0.5, 0.25))  # falls back to triggers

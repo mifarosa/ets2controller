@@ -12,7 +12,14 @@ pin = "1234"
 #   "gamepad" - left stick of the virtual Xbox pad
 steering = "auto"
 
-# Send gas, brake and the buttons as ETS2's default keyboard keys
+# Gas and brake output:
+#   "auto"    - analog through vJoy when steering uses vJoy, otherwise keyboard W/S (on/off only)
+#   "vjoy"    - analog Y (gas) and Z (brake) axes; bind them once in ETS2 (needs vJoy)
+#   "keys"    - keyboard W/S: the pedal is either pressed or not (no amount)
+#   "gamepad" - triggers RT/LT of the virtual Xbox pad (analog, needs in-game binding)
+pedals = "auto"
+
+# Send the buttons (and the pedals when pedals = "keys") as ETS2's default keyboard keys
 # (no in-game binding needed). false = gamepad only.
 keyboard = true
 

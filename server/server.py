@@ -129,7 +129,20 @@ async def main(cfg: Config) -> None:
         log.info("steering: virtual gamepad left stick")
     log.info("pedals/buttons: %s", "keyboard keys" if keyboard else "gamepad only")
 
-    bridge = Bridge(Mapper(pad, buttons, keyboard, DEFAULT_KEYS, wheel), cfg.pin or None, cfg.debug)
+    pedals = cfg.pedals
+    if pedals == "auto":
+        pedals = "vjoy" if wheel is not None else "keys"
+    if pedals == "vjoy" and wheel is None:
+        raise SystemExit("pedals = \"vjoy\" needs vJoy (set steering to \"auto\" or \"vjoy\" and install it)")
+    if pedals == "keys" and keyboard is None:
+        raise SystemExit("pedals = \"keys\" needs keyboard = true")
+    keys = dict(DEFAULT_KEYS)
+    if pedals != "keys":  # not keyboard pedals: leave W/S unused
+        keys.pop("gas", None)
+        keys.pop("brake", None)
+    log.info("gas/brake: %s", {"vjoy": "vJoy Y/Z axes (analog)", "keys": "keyboard W/S (on/off)", "gamepad": "gamepad triggers (analog)"}[pedals])
+    mapper = Mapper(pad, buttons, keyboard, keys, wheel, analog_pedals=pedals == "vjoy")
+    bridge = Bridge(mapper, cfg.pin or None, cfg.debug)
     bridge.loop = asyncio.get_running_loop()
 
     def notification(client, target, large_motor, small_motor, led_number, user_data):

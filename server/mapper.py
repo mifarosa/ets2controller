@@ -66,6 +66,7 @@ PEDAL_OFF = 0.05  # pedal value that releases it (hysteresis)
 
 class WheelLike(Protocol):
     def set_steer(self, value: float) -> None: ...
+    def set_pedals(self, gas: float, brake: float) -> None: ...
     def reset(self) -> None: ...
 
 
@@ -92,8 +93,11 @@ class Mapper:
         keyboard: KeyboardLike | None = None,
         keys: dict[str, str] | None = None,
         wheel: WheelLike | None = None,
+        analog_pedals: bool = False,
     ) -> None:
         self.wheel = wheel
+        # True: gas/brake go to the wheel's analog axes (vJoy) instead of keys/triggers.
+        self.analog_pedals = analog_pedals and wheel is not None
         self.pad = pad
         self.buttons = buttons
         self.keyboard = keyboard
@@ -125,9 +129,14 @@ class Mapper:
                 if control in self.keys:
                     held = control in self._keys_down
                     self._set_key(control, value > (PEDAL_OFF if held else PEDAL_ON))
-            # Pedals handled by keys must not also drive the triggers.
-            self.pad.right_trigger_float(0.0 if "gas" in self.keys else gas)
-            self.pad.left_trigger_float(0.0 if "brake" in self.keys else brake)
+            if self.analog_pedals:
+                self.wheel.set_pedals(gas, brake)
+                self.pad.right_trigger_float(0.0)
+                self.pad.left_trigger_float(0.0)
+            else:
+                # Pedals handled by keys must not also drive the triggers.
+                self.pad.right_trigger_float(0.0 if "gas" in self.keys else gas)
+                self.pad.left_trigger_float(0.0 if "brake" in self.keys else brake)
             self.pad.update()
         elif kind == "btn":
             button_id = msg.get("id")
