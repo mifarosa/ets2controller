@@ -45,13 +45,13 @@ const b = (id: string, label: string): Cell => ({ id, kind: 'btn', label });
 // gamepad buttons (server/mapper.py). 12 slots per page, row-major.
 export const PAGES: (Cell | null)[][] = [
   [
-    b('blinkerLeft', '◀ Signal'), b('hazard', '⚠ Hazard'), b('blinkerRight', 'Signal ▶'), b('horn', 'Horn'),
     b('lights', 'Lights'), b('highBeam', 'High beam'), b('wipers', 'Wipers'), b('engine', 'Engine'),
-    b('gearDown', 'Gear −'), b('gearUp', 'Gear +'), b('parkBrake', 'Park'), { id: 'center', kind: 'ui', label: 'Center' },
+    b('gearDown', 'Gear −'), b('gearUp', 'Gear +'), b('parkBrake', 'Park'), b('lightFlash', 'Flash'),
+    b('airHorn', 'Air horn'), b('cruise', 'Cruise'), null, { id: 'center', kind: 'ui', label: 'Center' },
   ],
   [
-    b('airHorn', 'Air horn'), b('lightFlash', 'Flash'), b('cruise', 'Cruise'), b('trailer', 'Trailer'),
-    b('beacon', 'Beacon'), b('cabLight', 'Cab light'), null, null,
+    b('trailer', 'Trailer'), b('beacon', 'Beacon'), b('cabLight', 'Cab light'), null,
+    null, null, null, null,
     null, null, null, { id: 'center', kind: 'ui', label: 'Center' },
   ],
   [
@@ -61,6 +61,17 @@ export const PAGES: (Cell | null)[][] = [
   ],
 ];
 export const PAGE_COUNT = PAGES.length;
+
+/** True for the always-visible buttons next to the pedals (drawn with their own style). */
+export const isQuick = (id: string): boolean => id in QUICK;
+
+// Always-visible buttons placed right next to the pedals, where the thumbs rest.
+const QUICK: Record<string, string> = {
+  blinkerLeft: '◀ Signal',
+  blinkerRight: 'Signal ▶',
+  horn: 'Horn',
+  hazard: '⚠ Hazard',
+};
 
 export interface Insets {
   top: number;
@@ -104,6 +115,14 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
 
   const yc = top + barH + gap;
   const contentH = bottom - yc;
+
+  // Stack the given quick buttons evenly inside a column.
+  const addQuick = (ids: string[], col: Rect) => {
+    const h = (col.h - gap * (ids.length - 1)) / ids.length;
+    ids.forEach((id, i) => {
+      zones.push({ id, kind: 'btn', label: QUICK[id], rect: { x: col.x, y: col.y + i * (h + gap), w: col.w, h } });
+    });
+  };
   const cols = mode === 'tilt' ? 4 : 3;
   let gridRect: Rect;
   let wheel: Rect;
@@ -115,8 +134,11 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
     const gas: Rect = { x: width - sideR - pedalW, y: yc, w: pedalW, h: contentH };
     zones.push({ id: 'brake', kind: 'pedal', label: 'BRAKE', rect: brake });
     zones.push({ id: 'gas', kind: 'pedal', label: 'GAS', rect: gas });
-    const midX = brake.x + pedalW + gap;
-    const midW = gas.x - gap - midX;
+    const quickW = Math.max(MIN_TARGET + 8, width * 0.09);
+    addQuick(['blinkerLeft', 'horn'], { x: brake.x + pedalW + gap, y: yc, w: quickW, h: contentH });
+    addQuick(['blinkerRight', 'hazard'], { x: gas.x - gap - quickW, y: yc, w: quickW, h: contentH });
+    const midX = brake.x + pedalW + gap + quickW + gap;
+    const midW = gas.x - gap - quickW - gap - midX;
     const gridH = contentH * 0.7;
     gridRect = { x: midX, y: bottom - gridH, w: midW, h: gridH };
     const regionH = contentH - gridH - gap;
@@ -124,14 +146,18 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
     wheel = { x: midX + (midW - size) / 2, y: yc + (regionH - size) / 2, w: size, h: size };
   } else {
     // [steering area][button grid][brake][gas]
-    const pedalW = Math.max(70, width * 0.12);
+    const pedalW = Math.max(70, width * 0.11);
     const gas: Rect = { x: width - sideR - pedalW, y: yc, w: pedalW, h: contentH };
     const brake: Rect = { x: gas.x - gap - pedalW, y: yc, w: pedalW, h: contentH };
     zones.push({ id: 'brake', kind: 'pedal', label: 'BRAKE', rect: brake });
     zones.push({ id: 'gas', kind: 'pedal', label: 'GAS', rect: gas });
-    const steer: Rect = { x: sideL, y: yc, w: width * 0.34, h: contentH };
+    // [steering][grid][signals/horn][brake][gas]: right thumb reaches the quick column from the pedals.
+    const quickW = Math.max(MIN_TARGET + 8, width * 0.085);
+    const quick: Rect = { x: brake.x - gap - quickW, y: yc, w: quickW, h: contentH };
+    addQuick(['blinkerLeft', 'blinkerRight', 'horn', 'hazard'], quick);
+    const steer: Rect = { x: sideL, y: yc, w: width * 0.3, h: contentH };
     const gx = steer.x + steer.w + gap;
-    gridRect = { x: gx, y: yc, w: brake.x - gap - gx, h: contentH };
+    gridRect = { x: gx, y: yc, w: quick.x - gap * 1.6 - gx, h: contentH };
     const size = Math.min(steer.w, contentH);
     if (mode === 'touch') {
       zones.push({ id: 'wheel', kind: 'wheel', label: '', rect: steer });

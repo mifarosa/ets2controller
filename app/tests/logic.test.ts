@@ -108,7 +108,7 @@ test('layout: every mode has pedals, tabs, exit and 12-slot pages inside the scr
     for (let page = 0; page < PAGE_COUNT; page++) {
       const { zones } = layoutZones(844, 390, { mode, page });
       const ids = new Set(zones.map((z) => z.id));
-      for (const id of ['gas', 'brake', 'exit', 'mode', 'center', 'page0']) assert.ok(ids.has(id), `${mode}/${page} ${id}`);
+      for (const id of ['gas', 'brake', 'exit', 'mode', 'center', 'page0', 'blinkerLeft', 'blinkerRight', 'horn', 'hazard']) assert.ok(ids.has(id), `${mode}/${page} ${id}`);
       assert.equal(ids.has('wheel'), mode === 'touch');
       assert.equal(ids.has('steerLeft'), mode === 'buttons');
       assert.equal(ids.size, zones.length, 'unique ids');

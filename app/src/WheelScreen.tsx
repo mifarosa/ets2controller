@@ -6,7 +6,7 @@ import { GestureResponderEvent, StyleSheet, Text, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Connection, Status } from './connection';
-import { layoutZones, MODES, PAGE_COUNT, type Rect, type Zone } from './layout';
+import { isQuick, layoutZones, MODES, PAGE_COUNT, type Rect, type Zone } from './layout';
 import type { Settings } from './settings';
 import {
   angleAround,
@@ -283,7 +283,7 @@ function ZoneView({
       accessibilityRole="button"
       accessibilityLabel={zone.kind === 'hold' ? (zone.id === 'steerLeft' ? 'Steer left' : 'Steer right') : zone.label}
       accessibilityState={{ selected: active }}
-      style={[rectStyle(r), styles.button, zone.kind === 'hold' && styles.holdButton, active && styles.buttonActive]}>
+      style={[rectStyle(r), styles.button, zone.kind === 'hold' && styles.holdButton, isQuick(zone.id) && styles.quickButton, active && styles.buttonActive]}>
       <Text style={[styles.buttonText, zone.kind === 'hold' && { fontSize: 36 }]}>{zone.label}</Text>
     </View>
   );
@@ -303,6 +303,8 @@ const makeStyles = (t: Theme) =>
     pedal: { backgroundColor: t.surface, borderRadius: 16, overflow: 'hidden', justifyContent: 'flex-end', alignItems: 'center', borderWidth: 1, borderColor: t.border },
     pedalLabel: { color: t.text, fontWeight: '700', letterSpacing: 2, marginBottom: 14 },
     button: { backgroundColor: t.surface, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: t.border },
+    // Signals/horn next to the pedals: tinted so they read as their own cluster.
+    quickButton: { backgroundColor: t.surfaceAlt, borderColor: t.accent, borderWidth: 1.5 },
     holdButton: { backgroundColor: t.surfaceAlt, borderRadius: 24 },
     // Pressed: filled with the accent color and slightly shrunk, so a press is
     // visible even under a thumb.
