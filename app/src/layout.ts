@@ -45,7 +45,7 @@ const b = (id: string, label: string): Cell => ({ id, kind: 'btn', label });
 // gamepad buttons (server/mapper.py). 12 slots per page, row-major.
 export const PAGES: (Cell | null)[][] = [
   [
-    b('blinkerLeft', '◀ Left'), b('hazard', '⚠ Hazard'), b('blinkerRight', 'Right ▶'), b('horn', 'Horn'),
+    b('blinkerLeft', '◀ Signal'), b('hazard', '⚠ Hazard'), b('blinkerRight', 'Signal ▶'), b('horn', 'Horn'),
     b('lights', 'Lights'), b('highBeam', 'High beam'), b('wipers', 'Wipers'), b('engine', 'Engine'),
     b('gearDown', 'Gear −'), b('gearUp', 'Gear +'), b('parkBrake', 'Park'), { id: 'center', kind: 'ui', label: 'Center' },
   ],
@@ -137,10 +137,11 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
       zones.push({ id: 'wheel', kind: 'wheel', label: '', rect: steer });
       wheel = { x: steer.x + (steer.w - size) / 2, y: yc + (contentH - size) / 2, w: size, h: size };
     } else {
-      const half = steer.w / 2 - 4;
+      // Narrow side buttons leave the middle free for the wheel picture.
+      const half = steer.w * 0.31;
       zones.push({ id: 'steerLeft', kind: 'hold', label: '◀', rect: { ...steer, w: half } });
       zones.push({ id: 'steerRight', kind: 'hold', label: '▶', rect: { ...steer, x: steer.x + steer.w - half, w: half } });
-      const s = size * 0.5;
+      const s = Math.max(40, Math.min(size * 0.5, steer.w - 2 * half - 12));
       wheel = { x: steer.x + (steer.w - s) / 2, y: yc + (contentH - s) / 2, w: s, h: s };
     }
   }

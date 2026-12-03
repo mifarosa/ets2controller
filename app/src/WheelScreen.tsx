@@ -307,5 +307,5 @@ const makeStyles = (t: Theme) =>
     // Pressed: filled with the accent color and slightly shrunk, so a press is
     // visible even under a thumb.
     buttonActive: { backgroundColor: t.accent, borderColor: t.accent, transform: [{ scale: 0.95 }] },
-    buttonText: { color: t.text, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+    buttonText: { color: t.text, fontSize: 14, fontWeight: '600', textAlign: 'center', paddingHorizontal: 6 },
   });
