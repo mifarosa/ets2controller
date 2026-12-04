@@ -4,6 +4,7 @@
 port = 8765
 
 # Require this PIN from the phone. Leave empty ("") to allow anyone on your Wi-Fi.
+# Change it from the default: after 5 wrong PINs a device has to wait a minute.
 pin = "1234"
 
 # Steering output:
