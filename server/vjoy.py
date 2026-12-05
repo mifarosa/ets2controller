@@ -69,13 +69,23 @@ class VJoyWheel:
     @staticmethod
     def _load(dll_path: str | None) -> ctypes.WinDLL:
         candidates = [dll_path] if dll_path else DLL_CANDIDATES
+        problems: list[str] = []
         for path in candidates:
-            if path and (os.path.isabs(path) is False or os.path.exists(path)):
-                try:
-                    return ctypes.WinDLL(path)
-                except OSError:
-                    continue
-        raise VJoyError("vJoyInterface.dll not found; install vJoy or pass --vjoy-dll")
+            if not path:
+                continue
+            if os.path.isabs(path) and not os.path.exists(path):
+                problems.append(f"{path}: file does not exist")
+                continue
+            try:
+                return ctypes.WinDLL(path)
+            except OSError as e:  # e.g. 32-bit Python loading a 64-bit DLL
+                problems.append(f"{path}: {e}")
+        bits = "64" if sys.maxsize > 2**32 else "32"
+        raise VJoyError(
+            f"vJoyInterface.dll could not be loaded (this is {bits}-bit Python). Tried: "
+            + "; ".join(problems)
+            + ". Install vJoy, use 64-bit Python, or set vjoy_dll in config.toml."
+        )
 
     def _set(self, usage: int, fraction: float) -> None:
         fraction = max(0.0, min(1.0, fraction))
