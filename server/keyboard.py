@@ -49,6 +49,8 @@ class Keyboard:
     """press()/release() a key by name. No-op outside Windows."""
 
     def __init__(self) -> None:
+        self.failures = 0  # SendInput calls that injected nothing
+        self.last_error = 0
         self.enabled = sys.platform == "win32"
         if not self.enabled:
             return
@@ -70,7 +72,9 @@ class Keyboard:
             _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
         self._KEYBDINPUT, self._INPUT = KEYBDINPUT, INPUT
-        self._send = ctypes.windll.user32.SendInput
+        self._send = ctypes.WinDLL("user32", use_last_error=True).SendInput
+        self._send.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+        self._send.restype = wintypes.UINT
 
     def _send_key(self, key: str, flags: int) -> None:
         if not self.enabled or key not in SCANCODES:
@@ -80,7 +84,9 @@ class Keyboard:
             flags |= KEYEVENTF_EXTENDEDKEY
         inp = self._INPUT(type=INPUT_KEYBOARD)
         inp.u.ki = self._KEYBDINPUT(0, scan, KEYEVENTF_SCANCODE | flags, 0, 0)
-        self._send(1, ctypes.byref(inp), ctypes.sizeof(inp))
+        if self._send(1, ctypes.byref(inp), ctypes.sizeof(inp)) != 1:
+            self.failures += 1
+            self.last_error = ctypes.get_last_error()
 
     def press(self, spec: str) -> None:
         """Press a key or chord such as 'ctrl+e' (modifiers go down first)."""

@@ -6,8 +6,10 @@ window when asked, to see the keyboard keys arrive.
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import math
+import sys
 import time
 
 from config import ConfigError, load_config
@@ -31,6 +33,18 @@ def main() -> None:
         raise SystemExit(f"config error: {e}")
     pad, mapper = build_mapper(cfg)
 
+    try:
+        admin = bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:  # not Windows
+        admin = False
+    log.info("")
+    log.info("== environment report ==")
+    log.info("python: %s-bit %s", 64 if sys.maxsize > 2**32 else 32, sys.version.split()[0])
+    log.info("running as administrator: %s", admin)
+    log.info("virtual Xbox pad created: %s", pad is not None)
+    log.info("vJoy active (steering / analog pedals): %s / %s", mapper.wheel is not None, mapper.analog_pedals)
+    log.info("keyboard injection: %s", "on" if mapper.keyboard is not None else "off")
+    log.info("keys in use: %s", ", ".join(sorted(f"{k}={v}" for k, v in mapper.keys.items())) or "none")
     log.info("")
     log.info("Open joy.cpl (Win+R) -> select the device -> Properties and keep that window visible.")
     log.info("Also open an empty Notepad and click inside it. Starting in 8 seconds...")
@@ -54,7 +68,14 @@ def main() -> None:
 
     mapper.neutral()
     log.info("")
-    log.info("Done. Tell me which of the 4 steps moved something in joy.cpl / Notepad, and which did not.")
+    log.info("== result counters ==")
+    kb = mapper.keyboard
+    if kb is not None:
+        log.info("keyboard: %d failed SendInput calls (last Windows error: %s)", getattr(kb, "failures", 0), getattr(kb, "last_error", 0))
+    if mapper.wheel is not None:
+        log.info("vJoy: %d rejected axis writes", getattr(mapper.wheel, "failures", 0))
+    log.info("")
+    log.info("Done. Copy EVERYTHING above (from the very first line) and tell me what moved in joy.cpl / Notepad.")
 
 
 if __name__ == "__main__":

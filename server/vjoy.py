@@ -43,6 +43,7 @@ class VJoyWheel:
         if sys.platform != "win32":
             raise VJoyError("vJoy only works on Windows")
         self.device_id = device_id
+        self.failures = 0  # SetAxis calls the driver rejected
         self._dll = self._load(dll_path)
         d = self._dll
         d.vJoyEnabled.restype = ctypes.c_bool
@@ -111,7 +112,8 @@ class VJoyWheel:
 
     def _set(self, usage: int, fraction: float) -> None:
         fraction = max(0.0, min(1.0, fraction))
-        self._dll.SetAxis(int(fraction * self._max[usage]), self.device_id, usage)
+        if not self._dll.SetAxis(int(fraction * self._max[usage]), self.device_id, usage):
+            self.failures += 1
 
     def set_steer(self, value: float) -> None:
         """value in [-1, 1] -> full X axis range, 0 = center."""
