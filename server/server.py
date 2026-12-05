@@ -145,9 +145,8 @@ class Bridge:
             pass
 
 
-async def main(cfg: Config) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-
+def build_mapper(cfg: Config):
+    """Create the virtual devices from the config. Returns (pad, mapper)."""
     import vgamepad as vg  # Windows only; needs the ViGEmBus driver installed
 
     pad = vg.VX360Gamepad()
@@ -181,7 +180,12 @@ async def main(cfg: Config) -> None:
         keys.pop("gas", None)
         keys.pop("brake", None)
     log.info("gas/brake: %s", {"vjoy": "vJoy slider axes (analog)", "keys": "keyboard W/S (on/off)", "gamepad": "gamepad triggers (analog)"}[pedals])
-    mapper = Mapper(pad, buttons, keyboard, keys, wheel, analog_pedals=pedals == "vjoy")
+    return pad, Mapper(pad, buttons, keyboard, keys, wheel, analog_pedals=pedals == "vjoy")
+
+
+async def main(cfg: Config) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    pad, mapper = build_mapper(cfg)
     bridge = Bridge(mapper, cfg.pin or None, cfg.debug)
     bridge.loop = asyncio.get_running_loop()
 
