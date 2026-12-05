@@ -15,7 +15,7 @@ steering = "auto"
 
 # Gas and brake output:
 #   "auto"    - analog through vJoy when steering uses vJoy, otherwise keyboard W/S (on/off only)
-#   "vjoy"    - analog Y (gas) and Z (brake) axes; bind them once in ETS2 (needs vJoy)
+#   "vjoy"    - analog slider axes for gas and brake; bind them once in ETS2 (needs vJoy)
 #   "keys"    - keyboard W/S: the pedal is either pressed or not (no amount)
 #   "gamepad" - triggers RT/LT of the virtual Xbox pad (analog, needs in-game binding)
 pedals = "auto"

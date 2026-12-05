@@ -180,7 +180,7 @@ async def main(cfg: Config) -> None:
     if pedals != "keys":  # not keyboard pedals: leave W/S unused
         keys.pop("gas", None)
         keys.pop("brake", None)
-    log.info("gas/brake: %s", {"vjoy": "vJoy Y/Z axes (analog)", "keys": "keyboard W/S (on/off)", "gamepad": "gamepad triggers (analog)"}[pedals])
+    log.info("gas/brake: %s", {"vjoy": "vJoy slider axes (analog)", "keys": "keyboard W/S (on/off)", "gamepad": "gamepad triggers (analog)"}[pedals])
     mapper = Mapper(pad, buttons, keyboard, keys, wheel, analog_pedals=pedals == "vjoy")
     bridge = Bridge(mapper, cfg.pin or None, cfg.debug)
     bridge.loop = asyncio.get_running_loop()

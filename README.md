@@ -63,13 +63,13 @@ follow your tilt 1:1. With **vJoy** the phone becomes a joystick X axis that ETS
 absolute wheel position.
 
 1. Install the vJoy driver (e.g. the signed 2.1.9.x build from https://github.com/jshafer817/vJoy/releases) and reboot.
-2. Open **Configure vJoy**, device 1: enable the **X, Y and Z axes**, then Apply.
+2. Open **Configure vJoy**, device 1: tick **X**, **Slider** and **Dial/Slider2** (the other axes may stay on; the server keeps them centered), then Apply.
 3. In `server/config.toml` set `steering = "auto"` (default: vJoy when present, else gamepad stick),
    `"vjoy"` (fail loudly if vJoy is missing) or `"gamepad"`. On start the server prints
    `steering: vJoy device 1, X axis (absolute)`.
 4. In ETS2: Options > Controls > **Steering**, click the row and turn the phone: it binds to the
-   vJoy X axis. Do the same for **Acceleration** (press the gas pedal on the phone: vJoy Y) and
-   **Brake** (vJoy Z). Pedals are then analog: the higher your finger on the pedal, the more you press. Remove/unbind the left-stick steering if it is still assigned. Set steering
+   vJoy X axis. Do the same for **Acceleration** (press the gas pedal on the phone: vJoy slider) and
+   **Brake** (vJoy slider 2). Pedals are then analog: the higher your finger on the pedal, the more you press. Remove/unbind the left-stick steering if it is still assigned. Set steering
    sensitivity to the maximum and non-linearity to the minimum.
 
 ## 3. ETS2 setup
