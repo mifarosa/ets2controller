@@ -75,7 +75,12 @@ export class Connection {
       }
       if (msg.t === 'ready') this.handlers.onStatus('connected');
       else if (msg.t === 'rumble') this.handlers.onRumble(msg.large ?? 0, msg.small ?? 0);
-      else if (msg.t === 'error') this.handlers.onStatus('error', msg.msg);
+      else if (msg.t === 'error') {
+        // The PC refused us (wrong PIN, or too many tries). Retrying with the same PIN every
+        // second cannot work and only extends the lockout, so wait for the user instead.
+        this.wanted = false;
+        this.handlers.onStatus('error', msg.msg);
+      }
     };
     ws.onerror = () => {};
     ws.onclose = () => {
