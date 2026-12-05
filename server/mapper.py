@@ -5,7 +5,8 @@ below, so it can be unit-tested with a fake pad on any OS.
 """
 from __future__ import annotations
 
-from typing import Any, Protocol
+import time
+from typing import Any, Callable, Protocol
 
 
 class Pad(Protocol):
@@ -60,6 +61,7 @@ DEFAULT_KEYS: dict[str, str] = {
     "cam1": "1", "cam2": "2", "cam3": "3", "cam4": "4", "cam5": "5", "cam6": "6",
 }
 
+MIN_KEY_HOLD = 0.08  # seconds a button key stays down even for the quickest tap
 PEDAL_ON = 0.10   # pedal value that presses the key
 PEDAL_OFF = 0.05  # pedal value that releases it (hysteresis)
 
@@ -94,7 +96,11 @@ class Mapper:
         keys: dict[str, str] | None = None,
         wheel: WheelLike | None = None,
         analog_pedals: bool = False,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._clock = clock
+        self._pressed_at: dict[str, float] = {}
+        self._deferred: set[str] = set()  # keys whose release waits for MIN_KEY_HOLD
         self.wheel = wheel
         # True: gas/brake go to the wheel's analog axes (vJoy) instead of keys/triggers.
         self.analog_pedals = analog_pedals and wheel is not None
@@ -105,16 +111,34 @@ class Mapper:
         self._held: set[str] = set()
         self._keys_down: set[str] = set()
 
-    def _set_key(self, control: str, down: bool) -> None:
+    def _set_key(self, control: str, down: bool, min_hold: bool = False) -> None:
         key = self.keys[control]
-        if down and control not in self._keys_down:
-            self._keys_down.add(control)
-            self.keyboard.press(key)
-        elif not down and control in self._keys_down:
-            self._keys_down.discard(control)
-            self.keyboard.release(key)
+        if down:
+            self._deferred.discard(control)  # pressed again before the delayed release: stay held
+            if control not in self._keys_down:
+                self._keys_down.add(control)
+                self._pressed_at[control] = self._clock()
+                self.keyboard.press(key)
+        elif control in self._keys_down:
+            if min_hold and self._clock() - self._pressed_at[control] < MIN_KEY_HOLD:
+                self._deferred.add(control)  # released later by flush()
+            else:
+                self._release_key(control)
+
+    def _release_key(self, control: str) -> None:
+        self._deferred.discard(control)
+        self._keys_down.discard(control)
+        self.keyboard.release(self.keys[control])
+
+    def flush(self) -> None:
+        """Release button keys whose minimum hold time has passed."""
+        now = self._clock()
+        for control in list(self._deferred):
+            if now - self._pressed_at[control] >= MIN_KEY_HOLD:
+                self._release_key(control)
 
     def handle(self, msg: dict[str, Any]) -> None:
+        self.flush()
         kind = msg.get("t")
         if kind == "axes":
             steer = _clamp(msg.get("steer"), -1.0, 1.0)
@@ -141,7 +165,7 @@ class Mapper:
         elif kind == "btn":
             button_id = msg.get("id")
             if isinstance(button_id, str) and button_id in self.keys:
-                self._set_key(button_id, bool(msg.get("down")))
+                self._set_key(button_id, bool(msg.get("down")), min_hold=True)
                 return
             button = self.buttons.get(button_id) if isinstance(button_id, str) else None
             if button is None:
@@ -158,7 +182,7 @@ class Mapper:
         """Release everything (disconnect / watchdog timeout)."""
         self._held.clear()
         for control in list(self._keys_down):
-            self._set_key(control, False)
+            self._release_key(control)
         self.pad.reset()
         self.pad.update()
         if self.wheel is not None:

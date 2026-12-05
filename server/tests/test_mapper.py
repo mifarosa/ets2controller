@@ -193,3 +193,47 @@ class AnalogPedalsTest(unittest.TestCase):
         m = Mapper(pad, {}, analog_pedals=True)
         m.handle({"t": "axes", "steer": 0, "gas": 0.5, "brake": 0.25})
         self.assertEqual((pad.rt, pad.lt), (0.5, 0.25))  # falls back to triggers
+
+
+class MinHoldTest(unittest.TestCase):
+    def test_quick_tap_keeps_the_key_down_for_the_minimum_time(self):
+        now = [0.0]
+        pad, kb = FakePad(), FakeKeyboard()
+        m = Mapper(pad, {}, kb, {"engine": "e"}, clock=lambda: now[0])
+        m.handle({"t": "btn", "id": "engine", "down": True})
+        now[0] = 0.02  # finger lifts after 20 ms
+        m.handle({"t": "btn", "id": "engine", "down": False})
+        self.assertEqual(kb.down, {"e"})  # release is deferred
+        now[0] = 0.05
+        m.handle({"t": "axes", "steer": 0, "gas": 0, "brake": 0})
+        self.assertEqual(kb.down, {"e"})
+        now[0] = 0.10  # next phone message after the minimum has passed
+        m.handle({"t": "axes", "steer": 0, "gas": 0, "brake": 0})
+        self.assertEqual(kb.down, set())
+        self.assertEqual(kb.log, [("down", "e"), ("up", "e")])
+
+    def test_long_press_releases_immediately_and_repress_stays_held(self):
+        now = [0.0]
+        kb = FakeKeyboard()
+        m = Mapper(FakePad(), {}, kb, {"engine": "e"}, clock=lambda: now[0])
+        m.handle({"t": "btn", "id": "engine", "down": True})
+        now[0] = 0.5
+        m.handle({"t": "btn", "id": "engine", "down": False})
+        self.assertEqual(kb.down, set())
+        now[0] = 1.0
+        m.handle({"t": "btn", "id": "engine", "down": True})
+        now[0] = 1.01
+        m.handle({"t": "btn", "id": "engine", "down": False})
+        m.handle({"t": "btn", "id": "engine", "down": True})  # tapped again quickly
+        now[0] = 2.0
+        m.handle({"t": "axes", "steer": 0, "gas": 0, "brake": 0})
+        self.assertEqual(kb.down, {"e"})  # still held, no stray release
+
+    def test_neutral_releases_deferred_keys(self):
+        now = [0.0]
+        kb = FakeKeyboard()
+        m = Mapper(FakePad(), {}, kb, {"engine": "e"}, clock=lambda: now[0])
+        m.handle({"t": "btn", "id": "engine", "down": True})
+        m.handle({"t": "btn", "id": "engine", "down": False})
+        m.neutral()
+        self.assertEqual(kb.down, set())

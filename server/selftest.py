@@ -59,8 +59,8 @@ def main() -> None:
     log.info("3/4 brake ramps up and down for 4 s (joy.cpl: slider 2 / LT / Notepad shows s)")
     sweep(mapper, 4, lambda t: {"steer": 0, "gas": 0, "brake": (math.sin(t * 2) + 1) / 2})
 
-    log.info("4/4 buttons: horn (h), lights (l), left signal ([), gear up (gamepad RB), 0.4 s each")
-    for button in ("horn", "lights", "blinkerLeft", "gearUp"):
+    log.info("4/4 buttons: horn (h), engine (e), lights (l), left signal ([), gear up (gamepad RB), 0.4 s each")
+    for button in ("horn", "engine", "lights", "blinkerLeft", "gearUp"):
         mapper.handle({"t": "btn", "id": button, "down": True})
         time.sleep(0.4)
         mapper.handle({"t": "btn", "id": button, "down": False})
