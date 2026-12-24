@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { angleAround, rampSteer, rollDeg, smooth, steerFrom, touchWheelStep, wrapDeg } from '../src/steering.ts';
+import {
+  angleAround,
+  brakeOutput,
+  rampSteer,
+  rollDeg,
+  smooth,
+  soften,
+  springRate,
+  steerFrom,
+  touchWheelStep,
+  wrapDeg,
+} from '../src/steering.ts';
+import { DEFAULT_SETTINGS, LIMITS, resetTuning, sanitizeSettings, stepSetting } from '../src/settingsModel.ts';
 import { TouchRouter } from '../src/touchRouter.ts';
 import type { Zone } from '../src/layout.ts';
 
@@ -108,7 +120,7 @@ test('layout: every mode has pedals, tabs, exit and 12-slot pages inside the scr
     for (let page = 0; page < PAGE_COUNT; page++) {
       const { zones } = layoutZones(844, 390, { mode, page });
       const ids = new Set(zones.map((z) => z.id));
-      for (const id of ['gas', 'brake', 'exit', 'mode', 'center', 'page0', 'blinkerLeft', 'blinkerRight', 'horn', 'hazard']) assert.ok(ids.has(id), `${mode}/${page} ${id}`);
+      for (const id of ['gas', 'brake', 'exit', 'mode', 'settings', 'center', 'page0', 'blinkerLeft', 'blinkerRight', 'horn', 'hazard']) assert.ok(ids.has(id), `${mode}/${page} ${id}`);
       assert.equal(ids.has('wheel'), mode === 'touch');
       assert.equal(ids.has('steerLeft'), mode === 'buttons');
       assert.equal(ids.size, zones.length, 'unique ids');
@@ -159,6 +171,60 @@ test('layout: all tappable zones are at least 44pt on small and large phones, in
           assert.ok(z.rect.y >= ph.insets.top && z.rect.y + z.rect.h <= ph.h - ph.insets.bottom, `outside safe area (y): ${where}`);
         }
       }
+    }
+  }
+});
+
+test('soften: linear at 0, calmer in the middle, same end points, symmetric, monotonic', () => {
+  assert.equal(soften(0.3, 0), 0.3);
+  for (const e of [0, 50, 90]) {
+    assert.equal(soften(0, e), 0);
+    assert.ok(Math.abs(soften(1, e) - 1) < 1e-9);
+    assert.ok(Math.abs(soften(-0.4, e) + soften(0.4, e)) < 1e-9);
+    for (let v = 0; v < 1; v += 0.05) assert.ok(soften(v + 0.05, e) > soften(v, e));
+  }
+  assert.ok(soften(0.25, 50) < 0.15 && soften(0.25, 50) > 0.1);
+});
+
+test('brakeOutput: strength caps a full press, softness only bends light presses', () => {
+  assert.equal(brakeOutput(1, 100, 40), 1);
+  assert.ok(Math.abs(brakeOutput(1, 60, 40) - 0.6) < 1e-9);
+  assert.ok(brakeOutput(0.3, 100, 40) < 0.3);
+  assert.equal(brakeOutput(0, 100, 40), 0);
+});
+
+test('spring 0 leaves the wheel where it is', () => {
+  assert.equal(springRate(0), 0);
+  assert.equal(touchWheelStep({ angle: 100, lastTouch: 5 }, null, 270, 0.1, springRate(0) * 270).angle, 100);
+  // a smaller wheel range chosen in the settings also applies to a parked wheel
+  assert.equal(touchWheelStep({ angle: 500, lastTouch: null }, null, 270, 0.1, 0).angle, 270);
+});
+
+test('settings: old or damaged storage falls back to sane values', () => {
+  const old = sanitizeSettings({ address: '192.168.1.20', pin: '1234', rangeDeg: 90, steerMode: 'touch', invert: true });
+  assert.deepEqual(old, { ...DEFAULT_SETTINGS, address: '192.168.1.20', pin: '1234', rangeDeg: 90, steerMode: 'touch', invert: true });
+  assert.deepEqual(sanitizeSettings(null), DEFAULT_SETTINGS);
+  const bad = sanitizeSettings({ rangeDeg: 0, spring: 'x', steerSoftness: NaN, steerMode: 'fly', brakeStrength: 900 });
+  assert.deepEqual(bad, { ...DEFAULT_SETTINGS, rangeDeg: LIMITS.rangeDeg.min });
+});
+
+test('settings: steps stay inside the limits; reset keeps the connection', () => {
+  let s = { ...DEFAULT_SETTINGS, address: 'pc', pin: '9' };
+  for (let i = 0; i < 50; i++) s = stepSetting(s, 'steerSoftness', 1);
+  assert.equal(s.steerSoftness, LIMITS.steerSoftness.max);
+  for (let i = 0; i < 50; i++) s = stepSetting(s, 'deadzoneDeg', -1);
+  assert.equal(s.deadzoneDeg, 0);
+  assert.deepEqual(resetTuning(s), { ...DEFAULT_SETTINGS, address: 'pc', pin: '9' });
+});
+
+test('layout: -/+ pairs are side by side in every mode', () => {
+  const pairs = [['gearDown', 'gearUp'], ['retarderDown', 'retarderUp'], ['cruiseDown', 'cruiseUp'], ['lookLeft', 'lookRight']];
+  for (const mode of ['tilt', 'touch', 'buttons'] as const) {
+    const all = [0, 1, 2].flatMap((page) => layoutZones(844, 390, { mode, page }).zones);
+    for (const [a, c] of pairs) {
+      const [l, r] = [a, c].map((id) => all.find((z) => z.id === id)!.rect);
+      assert.equal(l.y, r.y, `${mode} ${a}/${c} on one row`);
+      assert.ok(l.x < r.x);
     }
   }
 });

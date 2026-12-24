@@ -1,6 +1,7 @@
 // Pure steering math: accelerometer gravity vector -> steering value in [-1, 1].
 
 const RAD2DEG = 180 / Math.PI;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface SteerConfig {
   /** Wheel rotation (degrees from center) that maps to full lock. */
@@ -34,14 +35,33 @@ export function steerFrom(angleDeg: number, centerDeg: number, cfg: SteerConfig)
   return Math.sign(d) * Math.min(1, scaled);
 }
 
+/**
+ * Response curve for a value in [-1, 1]. softness 0 = linear; towards 100 the
+ * middle gets calmer while 0 and full lock stay exactly where they are.
+ * Blending with a cubic keeps some response at the center (a plain power curve
+ * is flat there and feels like an extra deadzone).
+ */
+export function soften(value: number, softness: number): number {
+  const e = clamp(softness, 0, 100) / 100;
+  return (1 - e) * value + e * value * value * value;
+}
+
+/** Pedal position (0..1) -> brake output (0..1). */
+export function brakeOutput(pedal: number, strength: number, softness: number): number {
+  return soften(clamp(pedal, 0, 1), softness) * (clamp(strength, 0, 100) / 100);
+}
+
+/** Return-to-center speed for a spring setting of 0..100, in full locks per second. */
+export function springRate(spring: number): number {
+  return (clamp(spring, 0, 100) / 100) * 4;
+}
+
 /** Exponential smoothing. alpha=1 means no smoothing. */
 export function smooth(prev: number, next: number, alpha: number): number {
   return prev + (next - prev) * alpha;
 }
 
 export type SteerMode = 'tilt' | 'touch' | 'buttons';
-
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface TouchWheelState {
   /** Current wheel angle in degrees (clockwise positive). */
@@ -72,7 +92,7 @@ export function touchWheelStep(
   }
   const step = returnDegPerSec * dt;
   const angle = Math.abs(s.angle) <= step ? 0 : s.angle - Math.sign(s.angle) * step;
-  return { angle, lastTouch: null };
+  return { angle: clamp(angle, -limitDeg, limitDeg), lastTouch: null };
 }
 
 /**

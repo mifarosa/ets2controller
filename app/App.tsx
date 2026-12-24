@@ -5,11 +5,12 @@ import * as Haptics from 'expo-haptics';
 
 import { ConnectScreen } from './src/ConnectScreen';
 import { Connection, type Status } from './src/connection';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './src/settings';
+import { loadSettings, saveSettings } from './src/settings';
+import type { Settings } from './src/settingsModel';
 import { WheelScreen } from './src/WheelScreen';
 
 export default function App() {
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<Settings | null>(null); // null until loaded
   const [status, setStatus] = useState<Status>('idle');
   const [detail, setDetail] = useState<string | undefined>();
   const [inWheel, setInWheel] = useState(false);
@@ -38,16 +39,17 @@ export default function App() {
     if (status === 'connected') setInWheel(true);
   }, [status]);
 
-  const onConnect = (s: Settings) => {
+  const onChange = (s: Settings) => {
     setSettings(s);
     saveSettings(s);
-    connection.connect(s.address, s.pin);
   };
 
   const exit = () => {
     connection.disconnect();
     setInWheel(false);
   };
+
+  if (!settings) return null; // storage answers within a few milliseconds
 
   return (
     <SafeAreaProvider>
@@ -58,15 +60,17 @@ export default function App() {
           connection={connection}
           status={status}
           rumbleRef={rumbleRef}
-          onModeChange={(steerMode) => {
-            const next = { ...settings, steerMode };
-            setSettings(next);
-            saveSettings(next);
-          }}
+          onChange={onChange}
           onExit={exit}
         />
       ) : (
-        <ConnectScreen initial={settings} status={status} detail={detail} onConnect={onConnect} />
+        <ConnectScreen
+          settings={settings}
+          status={status}
+          detail={detail}
+          onChange={onChange}
+          onConnect={() => connection.connect(settings.address, settings.pin)}
+        />
       )}
     </SafeAreaProvider>
   );

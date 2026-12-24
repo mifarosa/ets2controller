@@ -27,6 +27,7 @@ SCANCODES.update({
     "up": (0x48, True), "left": (0x4B, True), "right": (0x4D, True), "down": (0x50, True),
     "pageup": (0x49, True), "pagedown": (0x51, True), "home": (0x47, True), "end": (0x4F, True),
     "insert": (0x52, True), "delete": (0x53, True),
+    "num/": (0x35, True), "num*": (0x37, False),
 })
 
 

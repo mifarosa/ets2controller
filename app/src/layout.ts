@@ -41,23 +41,27 @@ interface Cell {
 }
 const b = (id: string, label: string): Cell => ({ id, kind: 'btn', label });
 
-// Protocol button ids; the PC side maps them to keys (server/keys.json) or
-// gamepad buttons (server/mapper.py). 12 slots per page, row-major.
+const center: Cell = { id: 'center', kind: 'ui', label: 'Center' };
+
+// Protocol button ids; the PC side maps them to keys or gamepad buttons
+// (server/mapper.py). 12 slots per page, row-major. The grid has 4 columns in
+// tilt mode and 3 otherwise, so -/+ pairs sit in slots (0,1), (4,5) or (6,7),
+// which share a row in both.
 export const PAGES: (Cell | null)[][] = [
   [
     b('lights', 'Lights'), b('highBeam', 'High beam'), b('wipers', 'Wipers'), b('engine', 'Engine'),
-    b('gearDown', 'Gear −'), b('gearUp', 'Gear +'), b('parkBrake', 'Park'), b('lightFlash', 'Flash'),
-    b('airHorn', 'Air horn'), b('cruise', 'Cruise'), null, { id: 'center', kind: 'ui', label: 'Center' },
+    b('gearDown', 'Gear −'), b('gearUp', 'Gear +'), b('retarderDown', 'Retarder −'), b('retarderUp', 'Retarder +'),
+    b('parkBrake', 'Park'), b('engineBrake', 'Engine brake'), b('cruise', 'Cruise'), center,
   ],
   [
-    b('trailer', 'Trailer'), b('beacon', 'Beacon'), b('cabLight', 'Cab light'), null,
-    null, null, null, null,
-    null, null, null, { id: 'center', kind: 'ui', label: 'Center' },
+    b('lookLeft', '◀ Look'), b('lookRight', 'Look ▶'), b('lightFlash', 'Flash'), b('airHorn', 'Air horn'),
+    b('cruiseDown', 'Cruise −'), b('cruiseUp', 'Cruise +'), b('trailer', 'Trailer'), b('liftAxle', 'Lift axle'),
+    b('diffLock', 'Diff lock'), b('beacon', 'Beacon'), b('dashDisplay', 'Dash'), center,
   ],
   [
     b('cam1', 'Cam 1'), b('cam2', 'Cam 2'), b('cam3', 'Cam 3'), b('cam4', 'Cam 4'),
-    b('cam5', 'Cam 5'), b('cam6', 'Cam 6'), null, null,
-    null, null, null, { id: 'center', kind: 'ui', label: 'Center' },
+    b('cam5', 'Cam 5'), b('cam6', 'Cam 6'), b('cam7', 'Cam 7'), b('cam8', 'Cam 8'),
+    b('mirrors', 'Mirrors'), b('map', 'Map'), b('cbRadio', 'CB talk'), center,
   ],
 ];
 export const PAGE_COUNT = PAGES.length;
@@ -109,6 +113,7 @@ export function layoutZones(width: number, height: number, opts: LayoutOptions):
     x -= 6;
   };
   bar('exit', 'Exit', 64);
+  bar('settings', 'Settings', 80);
   bar('mode', MODE_LABEL[mode], 76);
   for (let i = PAGE_COUNT - 1; i >= 0; i--) bar(`page${i}`, String(i + 1), MIN_TARGET);
   const status: Rect = { x: sideL, y: top, w: Math.max(60, x - sideL), h: barH };

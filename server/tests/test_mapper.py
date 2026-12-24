@@ -169,11 +169,23 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(SCANCODES["f1"], (0x3B, False))
         self.assertTrue(SCANCODES["left"][1])
 
-    def test_default_keys_are_all_valid(self):
+    def test_default_keys_are_all_valid_and_unique(self):
         from keyboard import parse_chord
         from mapper import DEFAULT_KEYS
-        for control, spec in DEFAULT_KEYS.items():
+        for spec in DEFAULT_KEYS.values():
             parse_chord(spec)
+        self.assertEqual(len(set(DEFAULT_KEYS.values())), len(DEFAULT_KEYS))
+
+    def test_every_phone_button_has_a_key(self):
+        """The button ids live in the app and the keys here; catch one drifting from the other."""
+        import re
+        from mapper import DEFAULT_KEYS
+        layout = (Path(__file__).resolve().parents[2] / "app/src/layout.ts").read_text(encoding="utf-8")
+        ids = set(re.findall(r"\bb\('(\w+)'", layout))
+        quick = re.search(r"const QUICK[^{]*\{(.*?)\};", layout, re.S).group(1)
+        ids |= set(re.findall(r"^\s*(\w+):", quick, re.M))
+        self.assertGreater(len(ids), 30)
+        self.assertEqual(ids - set(DEFAULT_KEYS), set())
 
 
 class AnalogPedalsTest(unittest.TestCase):

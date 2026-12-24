@@ -39,7 +39,7 @@ DEFAULT_BUTTON_NAMES: dict[str, str] = {
 
 # Phone control id -> ETS2 default keyboard key. 'gas' and 'brake' are the
 # pedals (digital here). Anything listed is sent as a keyboard key INSTEAD of
-# a gamepad button, so no in-game binding is needed.
+# a gamepad button, so no in-game binding is needed (exceptions noted below).
 DEFAULT_KEYS: dict[str, str] = {
     "gas": "w",
     "brake": "s",
@@ -57,8 +57,24 @@ DEFAULT_KEYS: dict[str, str] = {
     "cruise": "c",
     "trailer": "t",
     "beacon": "o",
-    "cabLight": "i",
+    "dashDisplay": "i",
+    "gearUp": "shift",
+    "gearDown": "ctrl",
+    "engineBrake": "b",
+    "retarderUp": ";",
+    "retarderDown": "'",
+    "diffLock": "v",
+    "liftAxle": "u",
+    "lookLeft": "num/",
+    "lookRight": "num*",
+    "mirrors": "f2",
+    "map": "m",
+    # ETS2 seems to have no default key for these two: bind them once in the game.
+    "cruiseUp": "=",
+    "cruiseDown": "-",
+    "cbRadio": "x",  # voice chat in Convoy; least certain key of the list
     "cam1": "1", "cam2": "2", "cam3": "3", "cam4": "4", "cam5": "5", "cam6": "6",
+    "cam7": "7", "cam8": "8",
 }
 
 MIN_KEY_HOLD = 0.08  # seconds a button key stays down even for the quickest tap

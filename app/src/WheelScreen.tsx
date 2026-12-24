@@ -7,15 +7,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Connection, Status } from './connection';
 import { isQuick, layoutZones, MODES, PAGE_COUNT, type Rect, type Zone } from './layout';
-import type { Settings } from './settings';
+import { SettingsPanel } from './SettingsPanel';
+import type { Settings } from './settingsModel';
 import {
   angleAround,
+  brakeOutput,
   rampSteer,
   rollDeg,
   smooth,
+  soften,
+  springRate,
   steerFrom,
   touchWheelStep,
-  type SteerMode,
   type TouchWheelState,
 } from './steering';
 import { useTheme, type Theme } from './theme';
@@ -26,19 +29,21 @@ interface Props {
   connection: Connection;
   status: Status;
   rumbleRef: React.MutableRefObject<(large: number, small: number) => void>;
-  onModeChange: (mode: SteerMode) => void;
+  onChange: (s: Settings) => void;
   onExit: () => void;
 }
 
 const SEND_HZ = 60;
 
-export function WheelScreen({ settings, connection, status, rumbleRef, onModeChange, onExit }: Props) {
+export function WheelScreen({ settings, connection, status, rumbleRef, onChange, onExit }: Props) {
   useKeepAwake();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const [mode, setMode] = useState<SteerMode>(settings.steerMode);
+  const mode = settings.steerMode;
+  const [showSettings, setShowSettings] = useState(false);
+  const settingsOpen = useRef(false); // same as showSettings, but current before the next render
   const [page, setPage] = useState(0);
   const layout = useMemo(() => layoutZones(width, height, { mode, page, insets }), [width, height, mode, page, insets]);
   const router = useRef(new TouchRouter(layout.zones));
@@ -55,23 +60,22 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
   const angle = useRef<number | null>(null);
   const calib = useRef<{ center: number; sign: 1 | -1 } | null>(null);
   const needCalib = useRef(true);
-  const modeRef = useRef(mode);
   const cfg = useRef(settings);
   cfg.current = settings;
-  modeRef.current = mode;
 
   // Touch mode: the wheel center is the center of the steering area.
   const wheelZone = layout.zones.find((z) => z.id === 'wheel');
   wheelRect.current = wheelZone ? wheelZone.rect : layout.wheel;
 
-  const [ui, setUi] = useState({ gas: 0, brake: 0, down: new Set<string>(), hold: new Set<string>(), angle: 0 });
+  const [ui, setUi] = useState({ gas: 0, brake: 0, down: new Set<string>(), hold: new Set<string>(), angle: 0, output: 0 });
 
-  useEffect(() => {
-    // Re-center and recalibrate whenever the mode changes.
+  /** Straighten the wheel; in tilt mode the current phone angle becomes the center. */
+  const recenter = () => {
     steer.current = 0;
     touchWheel.current = { angle: 0, lastTouch: null };
     needCalib.current = true;
-  }, [mode]);
+  };
+  useEffect(recenter, [mode]);
 
   // Accelerometer -> roll angle (used in tilt mode).
   useEffect(() => {
@@ -95,39 +99,41 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
       const now = Date.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const range = cfg.current.rangeDeg;
+      const c = cfg.current;
+      const returnRate = springRate(c.spring); // full locks per second
       let visual = 0;
 
-      if (modeRef.current === 'tilt') {
+      if (c.steerMode === 'tilt') {
         if (angle.current != null && calib.current) {
           const target = steerFrom(angle.current, calib.current.center, {
-            rangeDeg: range,
-            deadzoneDeg: 3,
-            invert: cfg.current.invert,
+            rangeDeg: c.rangeDeg,
+            deadzoneDeg: c.deadzoneDeg,
+            invert: c.invert,
           });
           steer.current = smooth(steer.current, target, 0.5);
         }
-        visual = steer.current * range;
-      } else if (modeRef.current === 'touch') {
+        visual = steer.current * c.rangeDeg;
+      } else if (c.steerMode === 'touch') {
         const r = wheelRect.current;
         const t = wheelTouch.current;
         const a = t ? angleAround(r.x + r.w / 2, r.y + r.h / 2, t.x, t.y) : null;
-        touchWheel.current = touchWheelStep(touchWheel.current, a, range, dt);
-        steer.current = touchWheel.current.angle / range;
+        touchWheel.current = touchWheelStep(touchWheel.current, a, c.wheelRangeDeg, dt, returnRate * c.wheelRangeDeg);
+        steer.current = touchWheel.current.angle / c.wheelRangeDeg;
         visual = touchWheel.current.angle;
       } else {
         const dir = (hold.current.has('steerRight') ? 1 : 0) - (hold.current.has('steerLeft') ? 1 : 0);
-        steer.current = rampSteer(steer.current, dir as -1 | 0 | 1, dt);
-        visual = steer.current * range;
+        steer.current = rampSteer(steer.current, dir as -1 | 0 | 1, dt, undefined, returnRate);
+        visual = steer.current * c.rangeDeg;
       }
 
+      const output = soften(steer.current, c.steerSoftness);
       connection.send({
         t: 'axes',
-        steer: steer.current,
+        steer: output,
         gas: pedals.current.gas,
-        brake: pedals.current.brake,
+        brake: brakeOutput(pedals.current.brake, c.brakeStrength, c.brakeSoftness),
       });
-      if (++tick % 3 === 0) setUi((u) => ({ ...u, angle: visual }));
+      if (++tick % 3 === 0) setUi((u) => ({ ...u, angle: visual, output }));
     }, 1000 / SEND_HZ);
     return () => clearInterval(id);
   }, [connection]);
@@ -136,6 +142,7 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
   useEffect(() => {
     let last = 0;
     rumbleRef.current = (large, small) => {
+      if (!cfg.current.haptics) return;
       const now = Date.now();
       const strength = Math.max(large, small);
       if (strength < 20 || now - last < 90) return;
@@ -163,7 +170,11 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
   );
 
   const onTouches = (e: GestureResponderEvent) => {
-    const touches = e.nativeEvent.touches as unknown as TouchPoint[];
+    // `touches` also lists fingers on the settings panel; never route those to the controls.
+    if (!settingsOpen.current) applyTouches(e.nativeEvent.touches as unknown as TouchPoint[]);
+  };
+
+  const applyTouches = (touches: TouchPoint[]) => {
     const s = router.current.update(touches);
     pedals.current = { gas: s.gas, brake: s.brake };
     hold.current = s.hold;
@@ -172,7 +183,7 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
     for (const id of s.down) {
       if (!held.current.has(id)) {
         connection.send({ t: 'btn', id, down: true });
-        Haptics.selectionAsync();
+        if (cfg.current.haptics) Haptics.selectionAsync();
       }
     }
     for (const id of held.current) {
@@ -181,13 +192,13 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
     held.current = s.down;
 
     for (const id of s.uiPressed) {
-      if (id === 'center') needCalib.current = true;
+      if (id === 'center') recenter();
       else if (id === 'exit') onExit();
+      else if (id === 'settings') return openSettings();
       else if (id === 'mode') {
-        const next = MODES[(MODES.indexOf(modeRef.current) + 1) % MODES.length];
-        setMode(next);
-        onModeChange(next);
-        Haptics.selectionAsync();
+        const next = MODES[(MODES.indexOf(cfg.current.steerMode) + 1) % MODES.length];
+        onChange({ ...cfg.current, steerMode: next });
+        if (cfg.current.haptics) Haptics.selectionAsync();
       } else if (id.startsWith('page')) {
         setPage(Math.min(PAGE_COUNT - 1, Number(id.slice(4)) || 0));
       }
@@ -195,29 +206,49 @@ export function WheelScreen({ settings, connection, status, rumbleRef, onModeCha
     setUi((u) => ({ ...u, gas: s.gas, brake: s.brake, down: s.down, hold: s.hold }));
   };
 
+  const openSettings = () => {
+    settingsOpen.current = true;
+    applyTouches([]); // let go of the pedals and buttons
+    setShowSettings(true);
+  };
+
   const statusText =
     status === 'connected' ? '● Connected' : status === 'connecting' ? '● Connecting…' : '● Offline';
   const statusColor = status === 'connected' ? theme.good : status === 'connecting' ? theme.warn : theme.bad;
 
+  // The panel is a sibling, not a child: its touches must not bubble into onTouches.
   return (
-    <View
-      style={styles.root}
-      onStartShouldSetResponder={() => true}
-      onTouchStart={onTouches}
-      onTouchMove={onTouches}
-      onTouchEnd={onTouches}
-      onTouchCancel={onTouches}>
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Text style={[styles.status, rectStyle(layout.status), { color: statusColor }]}>
-          {statusText}  {Math.round(ui.angle)}°
-        </Text>
-        {mode === 'touch' && wheelZone && <View style={[rectStyle(wheelZone.rect), styles.touchArea]} />}
-        <WheelVisual rect={layout.wheel} angle={ui.angle} styles={styles} />
-        {layout.zones.map((z) => (
-          <ZoneView key={z.id} zone={z} ui={ui} page={page} styles={styles} theme={theme} />
-        ))}
+    <>
+      <View
+        style={styles.root}
+        onStartShouldSetResponder={() => true}
+        onTouchStart={onTouches}
+        onTouchMove={onTouches}
+        onTouchEnd={onTouches}
+        onTouchCancel={onTouches}>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Text style={[styles.status, rectStyle(layout.status), { color: statusColor }]}>
+            {statusText}  {Math.round(ui.angle)}°
+          </Text>
+          {mode === 'touch' && wheelZone && <View style={[rectStyle(wheelZone.rect), styles.touchArea]} />}
+          <WheelVisual rect={layout.wheel} angle={ui.angle} styles={styles} />
+          {layout.zones.map((z) => (
+            <ZoneView key={z.id} zone={z} ui={ui} page={page} styles={styles} theme={theme} />
+          ))}
+        </View>
       </View>
-    </View>
+      {showSettings && (
+        <SettingsPanel
+          settings={settings}
+          onChange={onChange}
+          onClose={() => {
+            settingsOpen.current = false;
+            setShowSettings(false);
+          }}
+          live={{ angle: ui.angle, output: ui.output }}
+        />
+      )}
+    </>
   );
 }
 
